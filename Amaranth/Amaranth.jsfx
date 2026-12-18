@@ -1,5 +1,4 @@
 desc:Amaranth (Saike) [BETA]
-config: seed "Fixed seed" 0 0="Not fixed" 1337 1234
 tags: amaranth granular synth graintable grains
 version: 0.32
 author: Joep Vanlier
@@ -43,7 +42,9 @@ slider64:postGain=0<-32,32,.00001>-postGain
 slider65:max_grain=0<0,3,1{15,30,45,60}>-maximum grains
 slider66:grain_type=0<0,5,{Flat-Top,Peaky,Spaced,Rise,Decay}>-window type
 slider67:stochasticity=0<0,1,0.000001>-stochasticity
+slider68:rseed=0<0,9999,1>-Seed (0 = free)
 
+import Amaranth_seed.jsfx-inc
 import Amaranth_widgets.jsfx-inc
 import Amaranth_envelopes.jsfx-inc
 import Amaranth_grainlib.jsfx-inc
@@ -498,6 +499,8 @@ function drawBuffer(x, y, w, h, fill)
   
   // Grains used for feedback when the timeline is frozen
   grainsFeedback.granulator_init();
+  grains.rk = 0;  // [SEED-PATCH] own random kinds for the feedback grains
+  grainsFeedback.rk = 10;
   
   grainsFeedback.normalize = 1;
   
@@ -587,6 +590,25 @@ function drawBuffer(x, y, w, h, fill)
   envWindow2.updateEnvRate();
   
   israte = 1 / srate;
+  // [SEED-PATCH] position in the project in samples (the last sample before this block): taken from
+  // play_position at the play start and after a jump (seek, loop); otherwise counted on, because
+  // play_position of a single block can be a sample off.
+  (play_state == 1 || play_state == 5) ? (
+    seed_pos = floor(play_position * srate + 0.5) - 1;
+    (!seed_playing || abs(seed_pos - abs_n) > 64) ? (
+      abs_n = seed_pos;
+      // with a seed the write position of the ring buffer follows the project position, so the ring
+      // wraps at the same moments in every run (a grain across the wrap point sounds different)
+      rseed > 0 ? (
+        updateBuffer ? (
+          outBuffer.scopeptr = outBuffer.scopebuffer + 2 * seed_mod(abs_n + 1, floor((outBuffer.scopebuffermax - outBuffer.scopebuffer) / 2) + 1);
+        ) : (
+          fbBuffer.scopeptr = fbBuffer.scopebuffer + 2 * seed_mod(abs_n + 1, floor((fbBuffer.scopebuffermax - fbBuffer.scopebuffer) / 2) + 1);
+        );
+      );
+    );
+    seed_playing = 1;
+  ) : seed_playing = 0;
   
   notePtr = note_mem;
   while (midirecv(offset,msg1,msg2,msg3)) (
@@ -634,7 +656,8 @@ function drawBuffer(x, y, w, h, fill)
   envWindow1.loopEnd = max(env1_loop_end, env1_loop_start);
 
   curSample += 1;
-  inFrequent = (curSample % 8) == 0;
+  abs_n += 1;  // [SEED-PATCH]
+  inFrequent = (rseed > 0 ? (seed_mod(abs_n, 8) == 0) : ((curSample % 8) == 0));
   
   amp = envelope_enabled ? (
     inFrequent ? (
@@ -668,6 +691,8 @@ function drawBuffer(x, y, w, h, fill)
         
         // Add note to list of active notes
         activeNoteMem[notesOn - 1] = lastNote;
+        // [SEED-PATCH] with a seed the grain clock and the pitch start at the note-on
+        rseed > 0 ? ( grains.nextGrain = 0; grainsFeedback.nextGrain = 0; inFrequent = 1; );
       ) : (notePtr[] == -1) ? ( // note-off
         notesOn = notesOn - 1;
         notesOn = max(0, notesOn);
@@ -770,10 +795,10 @@ function drawBuffer(x, y, w, h, fill)
   
   inFrequent ? (
     spd = cSpeed;
-    Octaver ? ( spd = spd * 2^(floor(octaveMin) + floor((floor(octaveMax) - floor(octaveMin) + 1)*rand())); );
+    Octaver ? ( spd = spd * 2^(floor(octaveMin) + floor((floor(octaveMax) - floor(octaveMin) + 1)*seed_rand(21))); );  // [SEED-PATCH]
     pitchFollow ? (
       (notesOn > 0) ? (
-        lastNote = activeNoteMem[rand() * notesOn];
+        lastNote = activeNoteMem[floor(seed_rand(22) * notesOn)];  // [SEED-PATCH]
         noteFollowFactor = 2^((lastNote-(floor(RefNote)+60))/12);
       );
       spd = spd * noteFollowFactor;
@@ -1262,6 +1287,51 @@ function drawBuffer(x, y, w, h, fill)
   hqToggle.drawToggle(audioX+knobSize, audioY+4*knobSize, buttonSize, buttonSize, oversamplingMode, widget_r, widget_g, widget_b, widget_a, toggle_r, toggle_g, toggle_b, toggle_a, "High quality resampling (expensive!).");
   hqToggle.label = "HQ";  
   oversamplingMode = hqToggle.processMouseToggle(mouse_x, mouse_y, mouse_cap);
+
+  // [SEED-PATCH] the seed: drag up/down or scroll (Shift: steps of 10), Ctrl+click = new seed, Alt+click = free
+  seed_x = audioX + knobSize;
+  seed_y = audioY + 5 * knobSize - 2 * (1 + scaling);
+  gfx_setfont(TOGGLE_FONT);
+  rseed > 0 ? ( sprintf(#seed_str, "Seed %d", rseed); ) : ( strcpy(#seed_str, "Seed free"); );
+  gfx_measurestr(#seed_str, seed_w, seed_h);
+  seed_w += 8 * (1 + scaling);
+  seed_h += 2 * (1 + scaling);
+  seed_over = !comboboxOpen && mouse_x >= seed_x && mouse_x <= seed_x + seed_w && mouse_y >= seed_y && mouse_y <= seed_y + seed_h;
+  gfx_set(toggle_r, toggle_g, toggle_b, rseed > 0 ? .35 : .12);
+  gfx_rect(seed_x, seed_y, seed_w, seed_h);
+  gfx_set(widget_r, widget_g, widget_b, widget_a);
+  gfx_line(seed_x, seed_y, seed_x + seed_w, seed_y);
+  gfx_line(seed_x, seed_y, seed_x, seed_y + seed_h);
+  gfx_line(seed_x + seed_w, seed_y, seed_x + seed_w, seed_y + seed_h);
+  gfx_line(seed_x, seed_y + seed_h, seed_x + seed_w, seed_y + seed_h);
+  gfx_set(knob_font_color2_r, knob_font_color2_g, knob_font_color2_b, knob_font_color2_a);
+  gfx_x = seed_x + 4 * (1 + scaling);
+  gfx_y = seed_y + 1 * (1 + scaling);
+  gfx_drawstr(#seed_str);
+  seed_old = rseed;
+  seed_left = mouse_cap & 1;
+  (seed_left && !seed_lastleft && seed_over) ? (
+    (mouse_cap & 4) ? (
+      rseed = 1 + floor(rand() * 9999);
+    ) : (mouse_cap & 16) ? (
+      rseed = 0;
+    ) : (
+      seed_drag = 1;
+      seed_y0 = mouse_y;
+      seed_v0 = rseed;
+    );
+  );
+  (seed_drag && seed_left) ? (
+    rseed = max(0, min(9999, seed_v0 + floor((seed_y0 - mouse_y) / 4) * ((mouse_cap & 8) ? 10 : 1)));
+  );
+  !seed_left ? seed_drag = 0;
+  seed_lastleft = seed_left;
+  (seed_over && mouse_wheel != 0) ? (
+    rseed = max(0, min(9999, rseed + (mouse_wheel > 0 ? 1 : -1) * ((mouse_cap & 8) ? 10 : 1)));
+    mouse_wheel = 0;
+  );
+  seed_over ? hinter.updateHintTime("Seed. With a seed, the same settings give the same grains at every\nposition, wherever playback starts. Free = new random every time.\n\nDrag up/down or scroll - change (Shift: steps of 10)\nCtrl + click - a new seed\nAlt + click - free");
+  rseed != seed_old ? slider_automate(rseed);
   
   bw = 16.5 * (1+scaling);
   bh = 12 * (1+scaling);

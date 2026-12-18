@@ -1,0 +1,74 @@
+// [SEED-PATCH] position-based random numbers for Amaranth (added by tools/patch_amaranth.py in ReaTjingboem)
+// Exact integer arithmetic in doubles (every product stays below 2^53), so every machine gives the same numbers.
+@init
+
+function seed_mod(x, m)
+(
+  x - m * floor(x / m)
+);
+
+// (a * b) mod 2147483647 without losing digits
+function seed_mulmod(a, b)
+  local(a1, a0, t)
+  global()
+(
+  a1 = floor(a / 65536);
+  a0 = a - a1 * 65536;
+  t = seed_mod(a1 * b, 2147483647);
+  seed_mod(t * 65536 + a0 * b, 2147483647)
+);
+
+function seed_mix(x)
+  local()
+  global()
+(
+  x = seed_mod(x + 1013904223, 2147483647);
+  x = seed_mulmod(x, x);
+  x = seed_mod(x + 1664525, 2147483647);
+  x = seed_mulmod(x, 48271);
+  x = seed_mod(x + 374761393, 2147483647);
+  x = seed_mulmod(x, x);
+  seed_mulmod(x, 16807)
+);
+
+// a number in (0, 1) from the seed, the sample position n and the kind of choice k
+function seed_hash(n, k)
+  local(x, hi, lo)
+  global(rseed)
+(
+  x = seed_mix(seed_mod(rseed * 7919 + k * 104729 + 12345, 2147483647));
+  hi = floor(n / 65536);
+  lo = n - hi * 65536;
+  x = seed_mix(seed_mod(x + lo, 2147483647));
+  x = seed_mix(seed_mod(x + hi, 2147483647));
+  (x + 0.5) / 2147483647
+);
+
+// with a seed: the number for this sample and kind; free (seed 0): rand() as stock
+function seed_rand(k)
+  local()
+  global(rseed, abs_n)
+(
+  rseed > 0 ? seed_hash(abs_n, k) : rand()
+);
+
+// envelope RAND: press n with seed s always gives the same sequence
+function env_rand_start()
+  local()
+  global(rseed, env_press, env_s)
+(
+  rseed > 0 ? (
+    env_press += 1;
+    env_s = 1 + seed_mod(seed_mix(seed_mod(rseed * 7919 + env_press * 104729 + 777, 2147483647)), 2147483646);
+  );
+);
+
+function env_rand()
+  local()
+  global(rseed, env_s)
+(
+  rseed > 0 ? (
+    env_s = seed_mulmod(env_s, 48271);
+    (env_s - 0.5) / 2147483646
+  ) : rand()
+);
