@@ -213,9 +213,19 @@ Set the range to the one your take or controller uses; with MPEcreator that is t
 |---|---|
 | **Pitch** (pitch bend) | Bends that note's grains while they sound, so a curve glides instead of stepping from grain to grain. The bend of channel 1, the MPE manager channel, moves all notes by ±2 semitones. |
 | **Velocity** (strike) | The loudness of that note's grains. |
-| **Pressure** (channel pressure) | Also the loudness of that note's grains, multiplied with the velocity, so each note of a chord swells on its own. Until a pressure message arrives for a note, it has full pressure, so takes without pressure still sound. |
-| **CC74** (slide) | The brightness of that note, through Filter 1 per note (see below). Each channel's CC74 moves only its own note. |
+| **Pressure** (channel pressure) | Also the loudness of that note's grains, multiplied with the velocity, so each note of a chord swells on its own. Until a pressure message arrives for a note, it has full pressure, so takes without pressure still sound. The pressure of channel 1 scales the loudness of all notes. |
+| **CC74** (slide) | The brightness of that note, through Filter 1 per note (see below). Each channel's CC74 moves only its own note. The CC74 of channel 1 is added to every note's own CC74. |
 | **Lift** (note-off velocity) | The release of that note: 64 = the Release knob, 127 about 4 times shorter, 1 about 4 times longer. 0 counts as no lift (the knob), because REAPER writes 0 when a note has no lift. |
+
+**Channel 1 for all notes.** Channel 1 is the MPE manager channel. What you draw there works on every note at once, on top of each note's own curves:
+
+| Channel 1 | What it does to all notes |
+|---|---|
+| **Pitch bend** | Bends them together by up to ±2 semitones, added to each note's own bend. |
+| **Pressure** | Scales their loudness: 127 = full, 64 = about half, 0 = silent. Full until a pressure message on channel 1 arrives. |
+| **CC74** | Added to the CC74 of each note, so all notes open together (Filter 1 on M). 0 until a CC74 on channel 1 arrives. |
+
+At every play start, and after a jump, channel 1 goes back to bend 0, full pressure and CC74 0, until its curves send a new value.
 
 **CC74 and Filter 1.** To make CC74 work, set Filter 1 up for MPE:
 
@@ -226,7 +236,7 @@ Set the range to the one your take or controller uses; with MPEcreator that is t
 
 Filter 1 then runs once for every note, with its own type, Cutoff and Reso, and each note's CC74 moves its cutoff:
 
-> cutoff of a note = the Cutoff knob (or the F1/M Freq automation at that moment) + the range × CC74 / 127
+> cutoff of a note = the Cutoff knob (or the F1/M Freq automation at that moment) + the range × (CC74 of the note + CC74 of channel 1) / 127
 
 A note without CC74, or with CC74 0, sits at the knob. CC74 127 adds the full range; the cutoff cannot go above the knob's maximum, so keep the knob or its automation low enough to leave room. With M chosen, the single Filter 1 after all notes is skipped; Pre-Gain still comes before the filter, now per note. Filter 2 stays one filter after all notes. Without MPE, M does nothing and Filter 1 works as usual.
 

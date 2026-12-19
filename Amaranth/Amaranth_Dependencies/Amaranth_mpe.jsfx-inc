@@ -3,14 +3,22 @@
 // started for (_G_VOICE); its speed follows that channel's pitch bend while it sounds (mpe_bf) and its loudness
 // follows that voice's envelope, velocity and pressure (mpe_g). CC74 moves the cutoff of Filter 1 per voice (box "M"),
 // the note-off velocity (Lift) scales its release. Channel 1 is the MPE manager channel: its bend (+-2 semitones)
-// moves all voices. Voice 16 = MPE off (factor 1, gain 1), voice 17 = no voice sounding (gain 0).
+// moves all voices, its pressure scales the loudness of all voices, its CC74 is added to the CC74 of every voice. Voice 16 = MPE off (factor 1, gain 1), voice 17 = no voice sounding (gain 0).
 @init
+
+// channel 1 (the manager channel): bend 0, pressure full, CC74 0; at the start and at a play start or jump
+function mpe_mgr_reset()
+  global(mpe_mgr, mpe_mpress, mpe_mpg, mpe_mcc, mpe_mfc)
+(
+  mpe_mgr = 0; mpe_mpress = 1; mpe_mpg = 1; mpe_mcc = 0; mpe_mfc = 0;
+);
 
 function mpe_init()
   local(v)
   global(mpe_base, mpe_bf, mpe_g, mpe_held, mpe_env, mpe_t, mpe_velg, mpe_press, mpe_pg, mpe_usep, mpe_pseen,
          mpe_cc74, mpe_braw, mpe_krel, mpe_pitch, mpe_ev, mpe_ptr, mpe_next, mpe_mgr, mpe_cur, _G_VOICE,
-         mpe_bl, mpe_br, mpe_fc, mpe_cseen, mpe_usec, mpe_s1l, mpe_s2l, mpe_s1r, mpe_s2r, mpe_a1, mpe_a2, mpe_a3, _G_BUCKET)
+         mpe_bl, mpe_br, mpe_fc, mpe_cseen, mpe_usec, mpe_s1l, mpe_s2l, mpe_s1r, mpe_s2r, mpe_a1, mpe_a2, mpe_a3, _G_BUCKET,
+         mpe_fo)
 (
   mpe_bf = mpe_base;          mpe_g = mpe_base + 32;     mpe_held = mpe_base + 64;  mpe_env = mpe_base + 96;
   mpe_t = mpe_base + 128;     mpe_velg = mpe_base + 160; mpe_press = mpe_base + 192; mpe_pg = mpe_base + 224;
@@ -19,6 +27,7 @@ function mpe_init()
   mpe_bl = mpe_base + 448;    mpe_br = mpe_base + 480;   mpe_fc = mpe_base + 512;   mpe_cseen = mpe_base + 544;
   mpe_usec = mpe_base + 576;  mpe_s1l = mpe_base + 608;  mpe_s2l = mpe_base + 640;  mpe_s1r = mpe_base + 672;
   mpe_s2r = mpe_base + 704;   mpe_a1 = mpe_base + 736;   mpe_a2 = mpe_base + 768;   mpe_a3 = mpe_base + 800;
+  mpe_fo = mpe_base + 832;
   mpe_ev = mpe_base + 1024;
   memset(mpe_base, 0, 1024);
   v = 0;
@@ -27,7 +36,7 @@ function mpe_init()
     v += 1;
   );
   mpe_g[16] = 1;
-  mpe_mgr = 0;
+  mpe_mgr_reset();
   mpe_cur = 17;
   _G_VOICE = 16;
   _G_BUCKET = 0;
@@ -65,12 +74,12 @@ function mpe_block_end()
 function mpe_event(t, c, d1, d2)
   local(lift)
   global(mpe_held, mpe_env, mpe_t, mpe_velg, mpe_press, mpe_usep, mpe_pseen, mpe_cc74, mpe_braw, mpe_krel,
-         mpe_pitch, mpe_mgr, mpe_cseen, mpe_usec, mpe_fc, mpe_s1l, mpe_s2l, mpe_s1r, mpe_s2r)
+         mpe_pitch, mpe_mgr, mpe_cseen, mpe_usec, mpe_fo, mpe_s1l, mpe_s2l, mpe_s1r, mpe_s2r, mpe_mpress, mpe_mcc)
 (
   (t == $x90 && d2 > 0) ? (
     // a voice that was silent starts at its own CC74 (no sweep from the last note)
     (!mpe_held[c] && mpe_env[c] < 0.0001) ? (
-      mpe_fc[c] = mpe_cseen[c] ? mpe_cc74[c] / 127 : 0;
+      mpe_fo[c] = mpe_cseen[c] ? mpe_cc74[c] / 127 : 0;
     );
     mpe_held[c] = 1; mpe_pitch[c] = d1; mpe_velg[c] = (d2 / 127) * (d2 / 127);
     mpe_t[c] = 0; mpe_krel[c] = 1;
@@ -88,6 +97,10 @@ function mpe_event(t, c, d1, d2)
     );
   ) : (t == $xE0) ? (
     c == 0 ? ( mpe_mgr = (d1 + d2 * 128 - 8192) / 8192 * 2; ) : ( mpe_braw[c] = (d1 + d2 * 128 - 8192) / 8192; );
+  ) : (t == $xD0 && c == 0) ? (
+    mpe_mpress = d1 / 127;   // channel 1: the loudness of all voices
+  ) : (t == $xB0 && c == 0) ? (
+    mpe_mcc = d2 / 127;      // channel 1: added to the CC74 of all voices
   ) : (t == $xD0) ? (
     mpe_press[c] = d1 / 127;
     mpe_pseen[c] = 1;
@@ -103,7 +116,8 @@ function mpe_event(t, c, d1, d2)
 function mpe_sample(cur, frequent)
   local(v, held, env, pk)
   global(mpe_ptr, mpe_next, mpe_bf, mpe_g, mpe_held, mpe_env, mpe_t, mpe_velg, mpe_press, mpe_pg, mpe_usep,
-         mpe_braw, mpe_krel, mpe_mgr, mpe_range, srate, mpe_krise, mpe_kdecay, mpe_krelease, mpe_atks, mpe_sus)
+         mpe_braw, mpe_krel, mpe_mgr, mpe_range, srate, mpe_krise, mpe_kdecay, mpe_krelease, mpe_atks, mpe_sus,
+         mpe_mpress, mpe_mpg)
 (
   while (mpe_next == cur) (
     mpe_event(mpe_ptr[1], mpe_ptr[2], mpe_ptr[3], mpe_ptr[4]);
@@ -118,6 +132,7 @@ function mpe_sample(cur, frequent)
     );
   );
   pk = 1 - exp(-1 / (0.005 * srate));   // pressure smoothed over about 5 ms
+  mpe_mpg += (mpe_mpress - mpe_mpg) * pk;
   v = 0;
   loop(16,
     held = mpe_held[v];
@@ -133,7 +148,7 @@ function mpe_sample(cur, frequent)
       );
       mpe_env[v] = env;
       mpe_pg[v] += ((mpe_usep[v] ? mpe_press[v] : 1) - mpe_pg[v]) * pk;
-      mpe_g[v] = env * mpe_velg[v] * mpe_pg[v];
+      mpe_g[v] = env * mpe_velg[v] * mpe_pg[v] * mpe_mpg;
     ) : (
       mpe_env[v] = 0;
       mpe_g[v] = 0;
@@ -152,15 +167,17 @@ function mpe_clear()
 // needs its Filter 1 this sample (sounding, or grains in its sum)
 function mpe_cc_update()
   local(v, tgt, sk)
-  global(mpe_bl, mpe_br, mpe_fc, mpe_usec, mpe_cc74, mpe_held, mpe_env, mpe_a1, srate)
+  global(mpe_bl, mpe_br, mpe_fc, mpe_fo, mpe_usec, mpe_cc74, mpe_held, mpe_env, mpe_a1, srate, mpe_mcc, mpe_mfc)
 (
   sk = 1 - exp(-1 / (0.005 * srate));
+  mpe_mfc += (mpe_mcc - mpe_mfc) * sk;
   v = 0;
   loop(16,
     mpe_a1[v] = (mpe_held[v] || mpe_env[v] > 0.00001 || mpe_bl[v] != 0 || mpe_br[v] != 0);
     mpe_a1[v] ? (
       tgt = mpe_usec[v] ? mpe_cc74[v] / 127 : 0;
-      mpe_fc[v] += (tgt - mpe_fc[v]) * sk;
+      mpe_fo[v] += (tgt - mpe_fo[v]) * sk;
+      mpe_fc[v] = mpe_fo[v] + mpe_mfc;   // its own CC74 plus that of channel 1
     );
     v += 1;
   );

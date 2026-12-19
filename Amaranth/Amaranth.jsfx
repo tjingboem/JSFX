@@ -630,6 +630,7 @@ function drawBuffer(x, y, w, h, fill)
     (!seed_playing || abs(seed_pos - abs_n) > 64) ? (
       abs_n = seed_pos;
       key_on = 0;  // until the next note-on the numbers follow the position
+      mpe_mgr_reset();  // [MPE-PATCH] channel 1: bend 0, pressure full, CC74 0
       // with a seed the write position of the ring buffer follows the project position, so the ring
       // wraps at the same moments in every run (a grain across the wrap point sounds different)
       rseed > 0 ? (
@@ -1529,7 +1530,7 @@ function drawBuffer(x, y, w, h, fill)
     mpe_range = max(0, min(96, mpe_range + (mouse_wheel > 0 ? 1 : -1) * ((mouse_cap & 8) ? 10 : 1)));
     mouse_wheel = 0;
   );
-  mpe_over ? hinter.updateHintTime("MPE. Off: Amaranth as always. On: every MIDI channel is a voice\nwith its own pitch bend (this range in semitones; channel 1 bends all\nnotes 2 semitones), Velocity and Pressure (loudness), CC74 (Filter 1, box M)\nand Lift (release). The amplitude envelope then works per note.\n\nDrag up/down or scroll - bend range (Shift: steps of 10)\nCtrl + click - 48\nAlt + click - off");
+  mpe_over ? hinter.updateHintTime("MPE. Off: Amaranth as always. On: every MIDI channel is a voice\nwith its own pitch bend (this range in semitones), Velocity and Pressure\n(loudness), CC74 (Filter 1, box M) and Lift (release). Channel 1 bends\n(2 semitones), presses and brightens all notes. The amplitude envelope\nthen works per note.\n\nDrag up/down or scroll - bend range (Shift: steps of 10)\nCtrl + click - 48\nAlt + click - off");
   mpe_range != mpe_old ? slider_automate(mpe_range);
   
   bw = 16.5 * (1+scaling);
