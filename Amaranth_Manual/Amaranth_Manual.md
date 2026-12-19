@@ -156,7 +156,7 @@ The slider under the envelope sets its length in measures, from 1/16 to 1024, at
 
 ## Seed (added in this repository)
 
-The Seed box sits under HQ in the waveform area. It shows "Seed free" or "Seed" and a number.
+The Seed box sits at the bottom left of the waveform area, with the MPE box under it. It shows "Seed free" or "Seed" and a number.
 
 | Action | Result |
 |---|---|
@@ -215,7 +215,7 @@ MPE (MIDI Polyphonic Expression) gives every note its own MIDI channel, so each 
 
 ### The MPE box
 
-The MPE box sits under the Seed box. It shows "MPE off", or the pitch bend range when MPE is on, for example "MPE ±48".
+The MPE box sits under the Seed box, at the bottom left of the waveform area. It shows "MPE off", or the pitch bend range when MPE is on, for example "MPE ±48".
 
 | Action | Result |
 |---|---|

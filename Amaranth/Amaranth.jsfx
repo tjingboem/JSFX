@@ -1444,12 +1444,13 @@ function drawBuffer(x, y, w, h, fill)
 
   // [SEED-PATCH] the seed: drag up/down or scroll (Shift: steps of 10), Ctrl+click = new seed, Alt+click = free
   seed_x = audioX + knobSize;
-  seed_y = audioY + 5 * knobSize - 2 * (1 + scaling);
   gfx_setfont(TOGGLE_FONT);
   rseed > 0 ? ( sprintf(#seed_str, "Seed %d", rseed); ) : ( strcpy(#seed_str, "Seed free"); );
   gfx_measurestr(#seed_str, seed_w, seed_h);
   seed_w += 8 * (1 + scaling);
   seed_h += 2 * (1 + scaling);
+  // bottom left of the sample viewer, with the MPE box (the same height) under it
+  seed_y = audioY + audioH - 2 * seed_h - 3 * (1 + scaling) - 6 * (1 + scaling);
   seed_over = !comboboxOpen && mouse_x >= seed_x && mouse_x <= seed_x + seed_w && mouse_y >= seed_y && mouse_y <= seed_y + seed_h;
   gfx_set(toggle_r, toggle_g, toggle_b, rseed > 0 ? .35 : .12);
   gfx_rect(seed_x, seed_y, seed_w, seed_h);
