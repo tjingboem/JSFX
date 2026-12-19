@@ -23,9 +23,18 @@ slider14:octaveMax=0<-4,4,1>-Octave Max
 slider15:reverseProb=0<0,1,1>-Reverse Probability
 slider16:feedbackLevel=0<0,1,1>-Feedback
 slider17:pitchTimeInvariance=0<0,1,1>-Invariance
-slider18:F1_type=0<0,1,6>-F1 Type
-slider19:F1_freq=0<0,1,.0000000000000001>-F1 Freq
-slider20:F1_res=0<0,1,.0000000000000001>-F1 Resonance
+slider18:F1_type=0<0,1,6>-F1/- Type
+slider19:F1_freq=0<0,1,.0000000000000001>-F1/- Freq
+slider20:F1_res=0<0,1,.0000000000000001>-F1/- Resonance
+slider30:f1a_type=0<0,11,1{-,LP,BP,HP,LP NL,BP NL,HP NL,303,Voodoo,Modulatrix,Vowel,Monstro}>-F1/1 Type
+slider31:f1a_freq=0<0,1,0.0001>-F1/1 Freq
+slider32:f1a_res=0<0,1,0.0001>-F1/1 Resonance
+slider33:f1b_type=0<0,11,1{-,LP,BP,HP,LP NL,BP NL,HP NL,303,Voodoo,Modulatrix,Vowel,Monstro}>-F1/2 Type
+slider34:f1b_freq=0<0,1,0.0001>-F1/2 Freq
+slider35:f1b_res=0<0,1,0.0001>-F1/2 Resonance
+slider36:f1m_type=0<0,11,1{-,LP,BP,HP,LP NL,BP NL,HP NL,303,Voodoo,Modulatrix,Vowel,Monstro}>-F1/M Type
+slider37:f1m_freq=0<0,1,0.0001>-F1/M Freq
+slider38:f1m_res=0<0,1,0.0001>-F1/M Resonance
 slider21:F2_type=0<0,1,6>-F2 Type
 slider22:F2_freq=0<0,1,.0000000000000001>-F2 Freq
 slider23:F2_res=0<0,1,.0000000000000001>-F2 Resonance
@@ -594,9 +603,20 @@ function drawBuffer(x, y, w, h, fill)
     stochasticity = 0;
   );
 
+  // [MPE-PATCH] the ranges and memories of the Filter 1 choices (not in older projects)
+  (!reading || file_avail(0) > 0) ? (
+    file_var(0, f1amt0); file_var(0, f1amt1); file_var(0, f1amt2); file_var(0, f1amt3);
+    file_var(0, f1ini1); file_var(0, f1ini2); file_var(0, f1ini3);
+  ) : (
+    f1ini1 = f1ini2 = f1ini3 = 0;
+  );
+
 @slider
 
 @block
+  // [MPE-PATCH] Filter 1: a choice without a memory yet (an older project) starts from the F1 settings
+  F1CutoffModulator >= 1 && F1CutoffModulator <= 3 ? f1_init(F1CutoffModulator, F1_type, F1_freq, F1_res, F1CutoffModulatorAmount);
+  f1_sel();
   igrain = 1.0 / (max_grain + 1);
   envWindow1.updateEnvRate();
   envWindow2.updateEnvRate();
@@ -777,15 +797,15 @@ function drawBuffer(x, y, w, h, fill)
   cSpeed      = speed;
   
   (cF1_freq == 0) ? (
-    cF1_freq = F1_freq;
+    cF1_freq = f1_f;  // [MPE-PATCH] the settings of the chosen Filter 1 memory
     cF2_freq = F2_freq;
-    cF1_res = F1_res;
+    cF1_res = f1_r;
     cF2_res = F2_res;
   );
   
-  cF1_freq    = 0.998 * cF1_freq + 0.002 * F1_freq;
+  cF1_freq    = 0.998 * cF1_freq + 0.002 * f1_f;
   cF2_freq    = 0.998 * cF2_freq + 0.002 * F2_freq;
-  cF1_res     = 0.998 * cF1_res + 0.002 * F1_res;
+  cF1_res     = 0.998 * cF1_res + 0.002 * f1_r;
   cF2_res     = 0.998 * cF2_res + 0.002 * F2_res;
   
   cCutoff1    = cF1_freq;
@@ -803,7 +823,7 @@ function drawBuffer(x, y, w, h, fill)
   ( positionModulator ) ? ( cPosition   = min( 1, max( 0, cPosition + positionModulatorAmount * chooseEnv(positionModulator) ) ) );
   ( sizeModulator )     ? ( cGrainSize  = min( GRAINMAX, max( GRAINMIN, cGrainSize + GRAINRANGE * sizeModulatorAmount * chooseEnv(sizeModulator) ) ) );
   ( speedModulator )    ? ( cSpeed      = min( MAXSPEED, max( MINSPEED, cSpeed + SPEEDRANGE * speedModulatorAmount * chooseEnv(speedModulator) ) ) );
-  ( F1CutoffModulator ) ? ( cCutoff1    = min( 1, max( 0, cCutoff1 + F1CutoffModulatorAmount * chooseEnv(F1CutoffModulator) ) ) );
+  ( F1CutoffModulator && F1CutoffModulator < 3 ) ? ( cCutoff1    = min( 1, max( 0, cCutoff1 + F1CutoffModulatorAmount * chooseEnv(F1CutoffModulator) ) ) );  // [MPE-PATCH] 3 = MPE (per voice)
   ( F1ResModulator )    ? ( cReso1      = min( 1, max( 0, cReso1 + F1ResModulatorAmount * chooseEnv(F1ResModulator) ) ) );
   ( F2CutoffModulator ) ? ( cCutoff2    = min( 1, max( 0, cCutoff2 + F2CutoffModulatorAmount * chooseEnv(F2CutoffModulator) ) ) );
   ( F2ResModulator )    ? ( cReso2      = min( 1, max( 0, cReso2 + F2ResModulatorAmount * chooseEnv(F2ResModulator) ) ) );
@@ -841,12 +861,101 @@ function drawBuffer(x, y, w, h, fill)
     );
     );
   );
-  // [MPE-PATCH] CC74 of the voice shifts the Position of its grains (64 = none, 0 and 127 = half the loop region)
-  (mpe_range > 0 && mpe_cur < 16) ? (
-    curPos = 1 - min(1, max(0, cPosition + (mpe_cc74[mpe_cur] - 64) / 128));
-    readBufCur = (1-LoopStart) + (LoopStart-LoopEnd)*curPos;
-  );
+  // [MPE-PATCH] with MPE and Filter 1 on "M", the grains are summed per voice and every voice gets its own Filter 1
+  mpe_f1 = (mpe_range > 0 && F1CutoffModulator == 3);
+  mpe_f1 ? ( mpe_clear(); _G_BUCKET = 1; );
   grains.granulator_update(cGrainSize, useAbsoluteVar, grainVariance, useAbsoluteDist, grainOverlap, spd, spdSpread, panSpread, reverseProb, 1, readBufCur, readBufMin, readBufMax, outBuffer.scopeptr, curPos, pitchTimeInvariance, updateBuffer);
+  _G_BUCKET ? (
+    _G_BUCKET = 0;
+    mpe_cc_update();
+    // Pre-Gain goes before the filters, as for the one Filter 1 (it drives the non-linear types)
+    mpe_n1 = cPreGain / max(1, _G_GL);
+    mpe_n2 = cPreGain / max(1, _G_GR);
+    mpe_sl = (mpe_bl[16] + mpe_bl[17]) * mpe_n1;
+    mpe_sr = (mpe_br[16] + mpe_br[17]) * mpe_n2;
+    mpe_a1[0] ? (
+      inFrequent ? mpe_f0.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[0])), cReso1 );
+      mpe_f0.evalSample( mpe_bl[0] * mpe_n1, mpe_br[0] * mpe_n2 );
+      mpe_sl += mpe_f0.outL; mpe_sr += mpe_f0.outR;
+    );
+    mpe_a1[1] ? (
+      inFrequent ? mpe_f1.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[1])), cReso1 );
+      mpe_f1.evalSample( mpe_bl[1] * mpe_n1, mpe_br[1] * mpe_n2 );
+      mpe_sl += mpe_f1.outL; mpe_sr += mpe_f1.outR;
+    );
+    mpe_a1[2] ? (
+      inFrequent ? mpe_f2.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[2])), cReso1 );
+      mpe_f2.evalSample( mpe_bl[2] * mpe_n1, mpe_br[2] * mpe_n2 );
+      mpe_sl += mpe_f2.outL; mpe_sr += mpe_f2.outR;
+    );
+    mpe_a1[3] ? (
+      inFrequent ? mpe_f3.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[3])), cReso1 );
+      mpe_f3.evalSample( mpe_bl[3] * mpe_n1, mpe_br[3] * mpe_n2 );
+      mpe_sl += mpe_f3.outL; mpe_sr += mpe_f3.outR;
+    );
+    mpe_a1[4] ? (
+      inFrequent ? mpe_f4.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[4])), cReso1 );
+      mpe_f4.evalSample( mpe_bl[4] * mpe_n1, mpe_br[4] * mpe_n2 );
+      mpe_sl += mpe_f4.outL; mpe_sr += mpe_f4.outR;
+    );
+    mpe_a1[5] ? (
+      inFrequent ? mpe_f5.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[5])), cReso1 );
+      mpe_f5.evalSample( mpe_bl[5] * mpe_n1, mpe_br[5] * mpe_n2 );
+      mpe_sl += mpe_f5.outL; mpe_sr += mpe_f5.outR;
+    );
+    mpe_a1[6] ? (
+      inFrequent ? mpe_f6.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[6])), cReso1 );
+      mpe_f6.evalSample( mpe_bl[6] * mpe_n1, mpe_br[6] * mpe_n2 );
+      mpe_sl += mpe_f6.outL; mpe_sr += mpe_f6.outR;
+    );
+    mpe_a1[7] ? (
+      inFrequent ? mpe_f7.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[7])), cReso1 );
+      mpe_f7.evalSample( mpe_bl[7] * mpe_n1, mpe_br[7] * mpe_n2 );
+      mpe_sl += mpe_f7.outL; mpe_sr += mpe_f7.outR;
+    );
+    mpe_a1[8] ? (
+      inFrequent ? mpe_f8.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[8])), cReso1 );
+      mpe_f8.evalSample( mpe_bl[8] * mpe_n1, mpe_br[8] * mpe_n2 );
+      mpe_sl += mpe_f8.outL; mpe_sr += mpe_f8.outR;
+    );
+    mpe_a1[9] ? (
+      inFrequent ? mpe_f9.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[9])), cReso1 );
+      mpe_f9.evalSample( mpe_bl[9] * mpe_n1, mpe_br[9] * mpe_n2 );
+      mpe_sl += mpe_f9.outL; mpe_sr += mpe_f9.outR;
+    );
+    mpe_a1[10] ? (
+      inFrequent ? mpe_f10.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[10])), cReso1 );
+      mpe_f10.evalSample( mpe_bl[10] * mpe_n1, mpe_br[10] * mpe_n2 );
+      mpe_sl += mpe_f10.outL; mpe_sr += mpe_f10.outR;
+    );
+    mpe_a1[11] ? (
+      inFrequent ? mpe_f11.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[11])), cReso1 );
+      mpe_f11.evalSample( mpe_bl[11] * mpe_n1, mpe_br[11] * mpe_n2 );
+      mpe_sl += mpe_f11.outL; mpe_sr += mpe_f11.outR;
+    );
+    mpe_a1[12] ? (
+      inFrequent ? mpe_f12.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[12])), cReso1 );
+      mpe_f12.evalSample( mpe_bl[12] * mpe_n1, mpe_br[12] * mpe_n2 );
+      mpe_sl += mpe_f12.outL; mpe_sr += mpe_f12.outR;
+    );
+    mpe_a1[13] ? (
+      inFrequent ? mpe_f13.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[13])), cReso1 );
+      mpe_f13.evalSample( mpe_bl[13] * mpe_n1, mpe_br[13] * mpe_n2 );
+      mpe_sl += mpe_f13.outL; mpe_sr += mpe_f13.outR;
+    );
+    mpe_a1[14] ? (
+      inFrequent ? mpe_f14.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[14])), cReso1 );
+      mpe_f14.evalSample( mpe_bl[14] * mpe_n1, mpe_br[14] * mpe_n2 );
+      mpe_sl += mpe_f14.outL; mpe_sr += mpe_f14.outR;
+    );
+    mpe_a1[15] ? (
+      inFrequent ? mpe_f15.updateFilter( f1_t, min(1, max(0, cCutoff1 + F1CutoffModulatorAmount * mpe_fc[15])), cReso1 );
+      mpe_f15.evalSample( mpe_bl[15] * mpe_n1, mpe_br[15] * mpe_n2 );
+      mpe_sl += mpe_f15.outL; mpe_sr += mpe_f15.outR;
+    );
+    grains.L = mpe_sl / cPreGain;  // Pre-Gain is applied again below: undo it here
+    grains.R = mpe_sr / cPreGain;
+  );
   
   updateBuffer ? ( 
     fbL *= feedbackLevel*.99999999;
@@ -871,10 +980,12 @@ function drawBuffer(x, y, w, h, fill)
   spLeft  = grains.L * cPreGain;
   spRight = grains.R * cPreGain;
   
-  inFrequent ? filter1.updateFilter( F1_type, cCutoff1, cReso1 );
+  !mpe_f1 ? (  // [MPE-PATCH] with Filter 1 per voice the one Filter 1 is skipped
+  inFrequent ? filter1.updateFilter( f1_t, cCutoff1, cReso1 );
   filter1.evalSample( spLeft, spRight );
   spLeft  = filter1.outL;
   spRight = filter1.outR;
+  );
   
   inFrequent ? filter2.updateFilter( F2_type, cCutoff2, cReso2 );
   filter2.evalSample( spLeft, spRight );
@@ -1418,7 +1529,7 @@ function drawBuffer(x, y, w, h, fill)
     mpe_range = max(0, min(96, mpe_range + (mouse_wheel > 0 ? 1 : -1) * ((mouse_cap & 8) ? 10 : 1)));
     mouse_wheel = 0;
   );
-  mpe_over ? hinter.updateHintTime("MPE. Off: Amaranth as always. On: every MIDI channel is a voice\nwith its own pitch bend (this range in semitones; channel 1 bends all\nnotes 2 semitones), Velocity and Pressure (loudness), CC74 (Position)\nand Lift (release). The amplitude envelope then works per note.\n\nDrag up/down or scroll - bend range (Shift: steps of 10)\nCtrl + click - 48\nAlt + click - off");
+  mpe_over ? hinter.updateHintTime("MPE. Off: Amaranth as always. On: every MIDI channel is a voice\nwith its own pitch bend (this range in semitones; channel 1 bends all\nnotes 2 semitones), Velocity and Pressure (loudness), CC74 (Filter 1, box M)\nand Lift (release). The amplitude envelope then works per note.\n\nDrag up/down or scroll - bend range (Shift: steps of 10)\nCtrl + click - 48\nAlt + click - off");
   mpe_range != mpe_old ? slider_automate(mpe_range);
   
   bw = 16.5 * (1+scaling);
@@ -1659,21 +1770,41 @@ function drawBuffer(x, y, w, h, fill)
   
   /* Filter 1 */    
   xPos = col1;
-  F1cutoffModulatorCtrl.combobox(xPos - 1.3*knobSize, yPos - 1.5*knobSize, comboModulatorXSize, comboModulatorYSize, .4, .4, .8, 1, nModulators, 1, 1, 1, COMBO_SMALL, MODULATOR_HELPSTRING );
+  // [MPE-PATCH] a fourth choice "M": with MPE on, Filter 1 runs per note and CC74 moves its cutoff
+  F1_HELPSTRING = 31;
+  sprintf(F1_HELPSTRING, "Select modulator: envelope 1, 2 or M (MPE). Every choice keeps\nits own Type, Cutoff, Reso and range (parameters F1/1, F1/2, F1/M).\n\nM: with MPE on, Filter 1 runs once per note and the CC74 of\nthat note moves its cutoff from the knob by the range set here.\n\n- Right mouse button opens the options.\n- Left mouse button + dragging sets the range.");
+  F1cutoffModulatorCtrl.combobox(xPos - 1.3*knobSize, yPos - 1.5*knobSize, comboModulatorXSize, comboModulatorYSize, .4, .4, .8, 1, nModulators + 1, 1, 1, 1, COMBO_SMALL, F1_HELPSTRING );
   F1cutoffModulatorCtrl.combobox_setcuritem(F1CutoffModulator);
   F1cutoffModulatorCtrl.value = F1CutoffModulatorAmount;
   F1cutoffModulatorCtrl.combomodulator_draw();
   F1cutoffModulatorCtrl.combomodulator_processMouse(mouse_x, mouse_y, mouse_cap) ? (
-    F1CutoffModulator       = F1cutoffModulatorCtrl.curItem;
-    F1CutoffModulatorAmount = F1cutoffModulatorCtrl.value;
+    // [MPE-PATCH] every choice keeps its own Type, Freq, Resonance and range
+    f1_old = F1CutoffModulator;
+    F1CutoffModulator = F1cutoffModulatorCtrl.curItem;
+    F1CutoffModulator != f1_old ? (
+      f1_amt_set(f1_old, F1CutoffModulatorAmount);
+      f1_init(F1CutoffModulator, f1_t, f1_f, f1_r, F1CutoffModulatorAmount);  // first use: the settings of now
+      F1CutoffModulatorAmount = f1_amt_get(F1CutoffModulator);
+      f1_sel();
+    ) : (
+      F1CutoffModulatorAmount = F1cutoffModulatorCtrl.value;
+      f1_amt_set(F1CutoffModulator, F1CutoffModulatorAmount);
+    );
   );
+  f1_sel();
   F1cutoffModulatorCtrl.combobox_draw_top();  
     
   F1freqKnob.active = 1;
-  F1freqKnob.value  = F1_freq;
+  F1freqKnob.value  = f1_f;
   F1freqKnob.value2 = F1CutoffModulatorAmount;
   F1freqKnob.noSegments = 1;
-  F1freqKnob.knob_processMouse(mouse_x, mouse_y, mouse_cap, 0) ? slider_automate( F1_freq = F1freqKnob.value );
+  F1freqKnob.knob_processMouse(mouse_x, mouse_y, mouse_cap, 0) ? (
+    F1CutoffModulator == 1 ? slider_automate( f1a_freq = F1freqKnob.value ) :
+    F1CutoffModulator == 2 ? slider_automate( f1b_freq = F1freqKnob.value ) :
+    F1CutoffModulator == 3 ? slider_automate( f1m_freq = F1freqKnob.value ) :
+    slider_automate( F1_freq = F1freqKnob.value );
+    f1_sel();
+  );
   F1freqKnob.drawKnob(xPos, yPos, knobSize, "Cutoff", "Filter 1 Frequency");
   
   xPos = col2;
@@ -1688,20 +1819,32 @@ function drawBuffer(x, y, w, h, fill)
   F1resModulatorCtrl.combobox_draw_top();
   
   F1resKnob.active = 1;
-  F1resKnob.value  = F1_res;
+  F1resKnob.value  = f1_r;
   F1resKnob.value2 = F1ResModulatorAmount;
   F1resKnob.noSegments = 1;
-  F1resKnob.knob_processMouse(mouse_x, mouse_y, mouse_cap, 0) ? slider_automate( F1_res = F1resKnob.value );
+  F1resKnob.knob_processMouse(mouse_x, mouse_y, mouse_cap, 0) ? (
+    F1CutoffModulator == 1 ? slider_automate( f1a_res = F1resKnob.value ) :
+    F1CutoffModulator == 2 ? slider_automate( f1b_res = F1resKnob.value ) :
+    F1CutoffModulator == 3 ? slider_automate( f1m_res = F1resKnob.value ) :
+    slider_automate( F1_res = F1resKnob.value );
+    f1_sel();
+  );
   F1resKnob.drawKnob(xPos, yPos, knobSize, "Reso", "Filter 1 Resonance"); 
     
   yPos += yDist;
   
   xPos = col1;
   F1select.combobox(xPos-1.3*knobSize, yPos - 1.5*knobSize, comboW, comboH, widget_r, widget_g, widget_b, widget_a, nFilters, 2, 1, 1, COMBO_SMALL, "Filter selection" );
-  F1select.combobox_setcuritem( F1_type );
+  F1select.combobox_setcuritem( f1_t );
   F1select.combobox_draw();
   F1select.combobox_draw_top();
-  F1select.combobox_processMouse(mouse_x, mouse_y, mouse_cap) ? slider_automate( F1_type = F1select.curitem );
+  F1select.combobox_processMouse(mouse_x, mouse_y, mouse_cap) ? (
+    F1CutoffModulator == 1 ? slider_automate( f1a_type = F1select.curitem ) :
+    F1CutoffModulator == 2 ? slider_automate( f1b_type = F1select.curitem ) :
+    F1CutoffModulator == 3 ? slider_automate( f1m_type = F1select.curitem ) :
+    slider_automate( F1_type = F1select.curitem );
+    f1_sel();
+  );
   
   yPos += yDistCombo;
   

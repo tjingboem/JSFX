@@ -93,7 +93,7 @@ function grainRead_LQ()
            y0, y1, y2, b1, lOut, rOut, outL, outR,
            loc, hloc, ptrMin, ptrMax, 
            advance, hadvance, lmul, rmul, voice)
-  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g)  // [MPE-PATCH]
+  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g, mpe_bl, mpe_br, _G_BUCKET)  // [MPE-PATCH]
   (
     ( idx < N3 ) ? (
       floc = floor(loc);
@@ -139,8 +139,14 @@ function grainRead_LQ()
       );
       
       ACTIVE_GRAINS += 1;
-      _G_L += lOut * mpe_g[voice];  // [MPE-PATCH] loudness of its voice (the window sum below is not scaled)
-      _G_R += rOut * mpe_g[voice];
+      // [MPE-PATCH] loudness of its voice (the window sum below is not scaled); with MPE into its voice's sum
+      _G_BUCKET ? (
+        mpe_bl[voice] += lOut * mpe_g[voice];
+        mpe_br[voice] += rOut * mpe_g[voice];
+      ) : (
+        _G_L += lOut * mpe_g[voice];
+        _G_R += rOut * mpe_g[voice];
+      );
       _G_GL += outL;
       _G_GR += outR;
     ) : ( idx += 1; );
@@ -155,7 +161,7 @@ function grainRead_HQ()
            y0, y1, y2, b1, lOut, rOut, outL, outR,
            loc, hloc, ptrMin, ptrMax, 
            advance, hadvance, lmul, rmul, voice)
-  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g)  // [MPE-PATCH]
+  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g, mpe_bl, mpe_br, _G_BUCKET)  // [MPE-PATCH]
   (
     ( idx < N3 ) ? (
       ptr = 2*loc - floor(2*loc) + floor(loc)*2;
@@ -217,8 +223,14 @@ function grainRead_HQ()
       );
       
       ACTIVE_GRAINS += 1;
-      _G_L += lOut * mpe_g[voice];  // [MPE-PATCH] loudness of its voice (the window sum below is not scaled)
-      _G_R += rOut * mpe_g[voice];
+      // [MPE-PATCH] loudness of its voice (the window sum below is not scaled); with MPE into its voice's sum
+      _G_BUCKET ? (
+        mpe_bl[voice] += lOut * mpe_g[voice];
+        mpe_br[voice] += rOut * mpe_g[voice];
+      ) : (
+        _G_L += lOut * mpe_g[voice];
+        _G_R += rOut * mpe_g[voice];
+      );
       _G_GL += outL;
       _G_GR += outR;
       

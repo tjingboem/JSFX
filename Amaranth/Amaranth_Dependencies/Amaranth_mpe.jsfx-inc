@@ -1,7 +1,7 @@
 // [MPE-PATCH] MPE for Amaranth (added by tools/patch_amaranth.py in ReaTjingboem)
 // MPE on (slider69 mpe_range 1 to 96): every MIDI channel is one voice. Each grain remembers the voice it was
 // started for (_G_VOICE); its speed follows that channel's pitch bend while it sounds (mpe_bf) and its loudness
-// follows that voice's envelope, velocity and pressure (mpe_g). CC74 shifts the Position of that voice's grains,
+// follows that voice's envelope, velocity and pressure (mpe_g). CC74 moves the cutoff of Filter 1 per voice (box "M"),
 // the note-off velocity (Lift) scales its release. Channel 1 is the MPE manager channel: its bend (+-2 semitones)
 // moves all voices. Voice 16 = MPE off (factor 1, gain 1), voice 17 = no voice sounding (gain 0).
 @init
@@ -9,23 +9,28 @@
 function mpe_init()
   local(v)
   global(mpe_base, mpe_bf, mpe_g, mpe_held, mpe_env, mpe_t, mpe_velg, mpe_press, mpe_pg, mpe_usep, mpe_pseen,
-         mpe_cc74, mpe_braw, mpe_krel, mpe_pitch, mpe_ev, mpe_ptr, mpe_next, mpe_mgr, mpe_cur, _G_VOICE)
+         mpe_cc74, mpe_braw, mpe_krel, mpe_pitch, mpe_ev, mpe_ptr, mpe_next, mpe_mgr, mpe_cur, _G_VOICE,
+         mpe_bl, mpe_br, mpe_fc, mpe_cseen, mpe_usec, mpe_s1l, mpe_s2l, mpe_s1r, mpe_s2r, mpe_a1, mpe_a2, mpe_a3, _G_BUCKET)
 (
   mpe_bf = mpe_base;          mpe_g = mpe_base + 32;     mpe_held = mpe_base + 64;  mpe_env = mpe_base + 96;
   mpe_t = mpe_base + 128;     mpe_velg = mpe_base + 160; mpe_press = mpe_base + 192; mpe_pg = mpe_base + 224;
   mpe_usep = mpe_base + 256;  mpe_pseen = mpe_base + 288; mpe_cc74 = mpe_base + 320; mpe_braw = mpe_base + 352;
   mpe_krel = mpe_base + 384;  mpe_pitch = mpe_base + 416;
+  mpe_bl = mpe_base + 448;    mpe_br = mpe_base + 480;   mpe_fc = mpe_base + 512;   mpe_cseen = mpe_base + 544;
+  mpe_usec = mpe_base + 576;  mpe_s1l = mpe_base + 608;  mpe_s2l = mpe_base + 640;  mpe_s1r = mpe_base + 672;
+  mpe_s2r = mpe_base + 704;   mpe_a1 = mpe_base + 736;   mpe_a2 = mpe_base + 768;   mpe_a3 = mpe_base + 800;
   mpe_ev = mpe_base + 1024;
   memset(mpe_base, 0, 1024);
   v = 0;
   loop(18,
-    mpe_bf[v] = 1; mpe_g[v] = 0; mpe_cc74[v] = 64; mpe_krel[v] = 1; mpe_pitch[v] = 60; mpe_pg[v] = 1;
+    mpe_bf[v] = 1; mpe_g[v] = 0; mpe_cc74[v] = 127; mpe_krel[v] = 1; mpe_pitch[v] = 60; mpe_pg[v] = 1;
     v += 1;
   );
   mpe_g[16] = 1;
   mpe_mgr = 0;
   mpe_cur = 17;
   _G_VOICE = 16;
+  _G_BUCKET = 0;
   mpe_ptr = mpe_ev;
   mpe_ptr[] = -1337;
   mpe_next = -1337;
@@ -60,12 +65,17 @@ function mpe_block_end()
 function mpe_event(t, c, d1, d2)
   local(lift)
   global(mpe_held, mpe_env, mpe_t, mpe_velg, mpe_press, mpe_usep, mpe_pseen, mpe_cc74, mpe_braw, mpe_krel,
-         mpe_pitch, mpe_mgr)
+         mpe_pitch, mpe_mgr, mpe_cseen, mpe_usec, mpe_fc, mpe_s1l, mpe_s2l, mpe_s1r, mpe_s2r)
 (
   (t == $x90 && d2 > 0) ? (
+    // a voice that was silent starts at its own CC74 (no sweep from the last note)
+    (!mpe_held[c] && mpe_env[c] < 0.0001) ? (
+      mpe_fc[c] = mpe_cseen[c] ? mpe_cc74[c] / 127 : 0;
+    );
     mpe_held[c] = 1; mpe_pitch[c] = d1; mpe_velg[c] = (d2 / 127) * (d2 / 127);
     mpe_t[c] = 0; mpe_krel[c] = 1;
     mpe_usep[c] = mpe_pseen[c];
+    mpe_usec[c] = mpe_cseen[c];
   ) : (t == $x80 || t == $x90) ? (
     (mpe_held[c] && mpe_pitch[c] == d1) ? (
       mpe_held[c] = 0;
@@ -74,6 +84,7 @@ function mpe_event(t, c, d1, d2)
       lift = (t == $x80 && d2 > 0) ? d2 : 64;
       mpe_krel[c] = 2 ^ ((lift - 64) / 32);
       mpe_pseen[c] = 0;
+      mpe_cseen[c] = 0;
     );
   ) : (t == $xE0) ? (
     c == 0 ? ( mpe_mgr = (d1 + d2 * 128 - 8192) / 8192 * 2; ) : ( mpe_braw[c] = (d1 + d2 * 128 - 8192) / 8192; );
@@ -82,7 +93,9 @@ function mpe_event(t, c, d1, d2)
     mpe_pseen[c] = 1;
     (mpe_held[c] || mpe_env[c] > 0.0001) ? mpe_usep[c] = 1;
   ) : (t == $xB0) ? (
-    mpe_cc74[c] = d1;
+    mpe_cc74[c] = d2;   // d1 is the controller number (74), d2 its value
+    mpe_cseen[c] = 1;
+    (mpe_held[c] || mpe_env[c] > 0.0001) ? mpe_usec[c] = 1;
   );
 );
 
@@ -127,6 +140,64 @@ function mpe_sample(cur, frequent)
     );
     v += 1;
   );
+);
+
+function mpe_clear()
+  global(mpe_bl)
+(
+  memset(mpe_bl, 0, 64);   // mpe_bl and mpe_br
+);
+
+// per voice: its CC74 as 0..1 (0 until a CC74 came for the note), smoothed over about 5 ms, and whether the voice
+// needs its Filter 1 this sample (sounding, or grains in its sum)
+function mpe_cc_update()
+  local(v, tgt, sk)
+  global(mpe_bl, mpe_br, mpe_fc, mpe_usec, mpe_cc74, mpe_held, mpe_env, mpe_a1, srate)
+(
+  sk = 1 - exp(-1 / (0.005 * srate));
+  v = 0;
+  loop(16,
+    mpe_a1[v] = (mpe_held[v] || mpe_env[v] > 0.00001 || mpe_bl[v] != 0 || mpe_br[v] != 0);
+    mpe_a1[v] ? (
+      tgt = mpe_usec[v] ? mpe_cc74[v] / 127 : 0;
+      mpe_fc[v] += (tgt - mpe_fc[v]) * sk;
+    );
+    v += 1;
+  );
+);
+
+// [MPE-PATCH] Filter 1 memories: every choice of the box next to its Cutoff (- , 1, 2, M) has its own Type,
+// Freq and Resonance (REAPER parameters: F1 for "-", F1/1, F1/2, F1/M) and its own range (f1amt0..3, saved).
+function f1_sel()
+  global(F1CutoffModulator, F1_type, F1_freq, F1_res, f1a_type, f1a_freq, f1a_res, f1b_type, f1b_freq, f1b_res,
+         f1m_type, f1m_freq, f1m_res, f1_t, f1_f, f1_r)
+(
+  F1CutoffModulator == 1 ? ( f1_t = f1a_type; f1_f = f1a_freq; f1_r = f1a_res; ) :
+  F1CutoffModulator == 2 ? ( f1_t = f1b_type; f1_f = f1b_freq; f1_r = f1b_res; ) :
+  F1CutoffModulator == 3 ? ( f1_t = f1m_type; f1_f = f1m_freq; f1_r = f1m_res; ) :
+  ( f1_t = F1_type; f1_f = F1_freq; f1_r = F1_res; );
+);
+
+// a choice used for the first time takes the settings t, f, r and range a
+function f1_init(k, t, f, r, a)
+  global(f1a_type, f1a_freq, f1a_res, f1b_type, f1b_freq, f1b_res, f1m_type, f1m_freq, f1m_res,
+         f1ini1, f1ini2, f1ini3, f1amt1, f1amt2, f1amt3)
+(
+  k == 1 && !f1ini1 ? ( f1a_type = t; f1a_freq = f; f1a_res = r; f1amt1 = a; f1ini1 = 1; sliderchange(-1); );
+  k == 2 && !f1ini2 ? ( f1b_type = t; f1b_freq = f; f1b_res = r; f1amt2 = a; f1ini2 = 1; sliderchange(-1); );
+  k == 3 && !f1ini3 ? ( f1m_type = t; f1m_freq = f; f1m_res = r; f1amt3 = a; f1ini3 = 1; sliderchange(-1); );
+);
+
+function f1_amt_get(k)
+  global(f1amt0, f1amt1, f1amt2, f1amt3)
+(
+  k == 1 ? f1amt1 : k == 2 ? f1amt2 : k == 3 ? f1amt3 : f1amt0
+);
+
+function f1_amt_set(k, a)
+  global(f1amt0, f1amt1, f1amt2, f1amt3)
+(
+  k == 1 ? f1amt1 = a : k == 2 ? f1amt2 = a : k == 3 ? f1amt3 = a : f1amt0 = a;
 );
 
 // every 8 samples: the voice the next grain belongs to (a voice that is held or still in its release)

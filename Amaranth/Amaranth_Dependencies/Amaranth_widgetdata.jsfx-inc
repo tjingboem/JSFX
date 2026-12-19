@@ -235,7 +235,7 @@ function comboStrings(stridx, curitem)
       ( curitem == 0 ) ? ( "-" )
       : ( curitem == 1 ) ? ( "1" )
       : ( curitem == 2 ) ? ( "2" )
-      : ( curitem == 3 ) ? ( "X" )
+      : ( curitem == 3 ) ? ( "M" )  // [MPE-PATCH] MPE, only offered by the Filter 1 Cutoff box
       : ( curitem == 4 ) ? ( "X" );
     ) : ( stridx == 2 ) ? (
       ( curitem == 0 ) ? ( "-" )

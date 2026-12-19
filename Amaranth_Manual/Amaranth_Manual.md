@@ -97,12 +97,35 @@ With MPE on, the envelope works per note and is always on; the toggle then has n
 
 Two filters in series, each with **Cutoff**, **Reso** and a type box: -, LP, BP, HP, LP NL, BP NL, HP NL, 303, Voodoo, Modulatrix, Vowel, Monstro. "-" is off. NL means non-linear: the filter saturates, more so with a higher Pre-Gain. Cutoff and Reso can be modulated.
 
+### Filter 1 memories (added in this repository)
+
+The small box next to Filter 1's **Cutoff** has four choices: **-** (nothing), **1** (ENVELOPE 1), **2** (ENVELOPE 2) and **M** (MPE: CC74 per note, see the chapter MPE). Each choice has its own memory of Filter 1's **type**, **Cutoff**, **Reso** and **range** (the ring).
+
+- Switch the box, and the type box and the two knobs take that choice's settings. Switch back and your earlier settings return. Only the chosen memory sounds.
+- Each memory has its own REAPER parameters, so each can have its own automation envelope:
+
+| Box | Parameters in REAPER |
+|---|---|
+| - | F1/- Type, F1/- Freq, F1/- Resonance |
+| 1 | F1/1 Type, F1/1 Freq, F1/1 Resonance |
+| 2 | F1/2 Type, F1/2 Freq, F1/2 Resonance |
+| M | F1/M Type, F1/M Freq, F1/M Resonance |
+
+- In REAPER's parameter list, F1/- comes with the other stock parameters, before F2; F1/1, F1/2 and F1/M follow Env1 Loop End. They cannot sit directly under F1/- without renumbering Amaranth's own parameters, which would break automation in older projects.
+
+- The first time you choose 1, 2 or M, that memory starts with the settings you have at that moment. In a project made before the memories existed, each starts from the F1 settings.
+- The ranges and memories are saved with the project and with presets.
+- Automation on a memory that is not chosen keeps its values up to date for when you switch to it.
+- The box next to Reso (-, 1, 2) is one setting for all memories; only the Reso value itself is kept per memory.
+
+Filter 2 has no memories.
+
 ## Modulation: ENVELOPE 1 and ENVELOPE 2
 
 Nine controls can be moved by an envelope: Position, Size, Pitch, Pre-Gain, Post-Gain, and Cutoff and Reso of both filters. Each has a small box next to it, showing "-" when nothing is linked.
 
-- Right-click the box and choose 1 or 2 to link ENVELOPE 1 or ENVELOPE 2.
-- Left-drag the box to set the range of the modulation. The knob shows the range as a second ring.
+- Right-click the box and choose 1 or 2 to link ENVELOPE 1 or ENVELOPE 2. Filter 1's Cutoff box also offers M (see Filter 1 memories and MPE).
+- Left-drag the box to set the range of the modulation: up for a positive range, down for a negative one. The knob shows the range as a second ring, starting at the knob's pointer: clockwise from the pointer means the modulation raises the value, anticlockwise means it lowers it.
 
 ### Drawing an envelope
 
@@ -191,8 +214,25 @@ Set the range to the one your take or controller uses; with MPEcreator that is t
 | **Pitch** (pitch bend) | Bends that note's grains while they sound, so a curve glides instead of stepping from grain to grain. The bend of channel 1, the MPE manager channel, moves all notes by ±2 semitones. |
 | **Velocity** (strike) | The loudness of that note's grains. |
 | **Pressure** (channel pressure) | Also the loudness of that note's grains, multiplied with the velocity, so each note of a chord swells on its own. Until a pressure message arrives for a note, it has full pressure, so takes without pressure still sound. |
-| **CC74** (slide) | Moves that note's grains through the sample: an offset to Position. 64 = no change, 0 and 127 = half the loop region back or forward. |
+| **CC74** (slide) | The brightness of that note, through Filter 1 per note (see below). Each channel's CC74 moves only its own note. |
 | **Lift** (note-off velocity) | The release of that note: 64 = the Release knob, 127 about 4 times shorter, 1 about 4 times longer. 0 counts as no lift (the knob), because REAPER writes 0 when a note has no lift. |
+
+**CC74 and Filter 1.** To make CC74 work, set Filter 1 up for MPE:
+
+1. Choose a **type** for Filter 1; **LP** is the clearest. With "-" (off) there is nothing to open.
+2. Turn the **Cutoff** knob down until the sound is dull: that is where a note starts.
+3. Right-click the small box next to Cutoff and choose **M**.
+4. **Left-drag that box upwards** to set how far CC74 opens the filter. The ring must go clockwise from the knob's pointer; anticlockwise means CC74 closes the filter.
+
+Filter 1 then runs once for every note, with its own type, Cutoff and Reso, and each note's CC74 moves its cutoff:
+
+> cutoff of a note = the Cutoff knob (or the F1/M Freq automation at that moment) + the range × CC74 / 127
+
+A note without CC74, or with CC74 0, sits at the knob. CC74 127 adds the full range; the cutoff cannot go above the knob's maximum, so keep the knob or its automation low enough to leave room. With M chosen, the single Filter 1 after all notes is skipped; Pre-Gain still comes before the filter, now per note. Filter 2 stays one filter after all notes. Without MPE, M does nothing and Filter 1 works as usual.
+
+**Drawing CC74 in the piano roll.** REAPER writes new CC points on the MIDI editor's current channel. Set the editor to the note's channel first (the channel menu at the bottom of the MIDI editor), or the curve lands on another channel and the note does not react. MPEcreator's CC74 button shows the lane.
+
+**Envelope and CC74 together.** An automation envelope on **F1/M Freq** sets where all notes start, and can move over the whole piece; each note's CC74 opens that note above it. The Cutoff knob follows the envelope during playback, and the ring moves along.
 
 **The amplitude envelope per note.** With MPE on, Attack, Decay, Sustain and Release work for every note separately. Amaranth then sounds only while notes play or release, also when the envelope toggle is off. A released note keeps making grains during its release.
 
@@ -201,6 +241,7 @@ Set the range to the one your take or controller uses; with MPEcreator that is t
 - One note per channel, as in MPE: a second note on the same channel replaces the first.
 - MPE mode is quieter than MPE off: velocity, pressure and Sustain all lower the level. Raise Post-Gain or Sustain when needed.
 - Follow MIDI pitch still decides whether the note sets the pitch; the bend works in both cases.
+- Filter 1 on M costs CPU per note: five sounding notes are five filters. The NL, 303 and Vowel types cost more than LP, BP and HP.
 - The Seed works the same with MPE on: a note gives the same grains wherever it is.
 
 ## CPU
