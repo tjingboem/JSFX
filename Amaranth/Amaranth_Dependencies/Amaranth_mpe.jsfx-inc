@@ -88,10 +88,10 @@ function mpe_event(t, c, d1, d2)
   ) : (t == $x80 || t == $x90) ? (
     (mpe_held[c] && mpe_pitch[c] == d1) ? (
       mpe_held[c] = 0;
-      // Lift 1 to 127 scales the release (64 = the Release knob, 127 about 4x shorter, 1 about 4x longer);
+      // Lift 1 to 127 scales the release (64 = the Release knob, 127 8x shorter, 1 8x longer);
       // 0 or a note-on with velocity 0 = no lift
       lift = (t == $x80 && d2 > 0) ? d2 : 64;
-      mpe_krel[c] = 2 ^ ((lift - 64) / 32);
+      mpe_krel[c] = 2 ^ ((lift - 64) / 21);
       mpe_pseen[c] = 0;
       mpe_cseen[c] = 0;
     );

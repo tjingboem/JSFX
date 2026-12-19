@@ -215,7 +215,7 @@ Set the range to the one your take or controller uses; with MPEcreator that is t
 | **Velocity** (strike) | The loudness of that note's grains. |
 | **Pressure** (channel pressure) | Also the loudness of that note's grains, multiplied with the velocity, so each note of a chord swells on its own. Until a pressure message arrives for a note, it has full pressure, so takes without pressure still sound. The pressure of channel 1 scales the loudness of all notes. |
 | **CC74** (slide) | The brightness of that note, through Filter 1 per note (see below). Each channel's CC74 moves only its own note. The CC74 of channel 1 is added to every note's own CC74. |
-| **Lift** (note-off velocity) | The release of that note: 64 = the Release knob, 127 about 4 times shorter, 1 about 4 times longer. 0 counts as no lift (the knob), because REAPER writes 0 when a note has no lift. |
+| **Lift** (note-off velocity) | The release of that note: 64 = the Release knob, 127 makes it 8 times shorter, 1 makes it 8 times longer, 85 halves it, 43 doubles it. With the Release knob at its default (about 400 ms) that is from about 50 ms to about 3.2 s. 0 counts as no lift (the knob), because REAPER writes 0 when a note has no lift. |
 
 **Channel 1 for all notes.** Channel 1 is the MPE manager channel. What you draw there works on every note at once, on top of each note's own curves:
 
