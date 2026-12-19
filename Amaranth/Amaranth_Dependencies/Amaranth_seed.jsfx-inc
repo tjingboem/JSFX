@@ -1,4 +1,4 @@
-// [SEED-PATCH] position-based random numbers for Amaranth (added by tools/patch_amaranth.py in ReaTjingboem)
+// [SEED-PATCH] note-based random numbers for Amaranth (added by tools/patch_amaranth.py in ReaTjingboem)
 // Exact integer arithmetic in doubles (every product stays below 2^53), so every machine gives the same numbers.
 @init
 
@@ -31,12 +31,12 @@ function seed_mix(x)
   seed_mulmod(x, 16807)
 );
 
-// a number in (0, 1) from the seed, the sample position n and the kind of choice k
-function seed_hash(n, k)
+// a number in (0, 1) from the start value s, the sample count n and the kind of choice k
+function seed_hash(s, n, k)
   local(x, hi, lo)
-  global(rseed)
+  global()
 (
-  x = seed_mix(seed_mod(rseed * 7919 + k * 104729 + 12345, 2147483647));
+  x = seed_mix(seed_mod(s + k * 104729 + 12345, 2147483647));
   hi = floor(n / 65536);
   lo = n - hi * 65536;
   x = seed_mix(seed_mod(x + lo, 2147483647));
@@ -44,12 +44,35 @@ function seed_hash(n, k)
   (x + 0.5) / 2147483647
 );
 
-// with a seed: the number for this sample and kind; free (seed 0): rand() as stock
+// the key of a note-on: the seed of that moment, the velocity and the pitch. Note-ons on the same sample
+// (a chord) are added up, so their order does not matter.
+function seed_note_on(vel, pitch)
+  local(v)
+  global(rseed, key_on, key_n, key_seed, key_vp)
+(
+  v = seed_mix(vel * 128 + pitch + 1);
+  (key_on && key_n == 0 && key_seed == rseed) ? (
+    key_vp = seed_mod(key_vp + v, 2147483647);
+  ) : (
+    key_vp = v;
+  );
+  key_seed = rseed;
+  key_n = 0;
+  key_on = 1;
+);
+
+// after a note-on: from the key and the samples since that note-on (the note gives the same grains
+// wherever it is); before the first note-on after the play start: from the position in the project;
+// free (seed 0 at that note-on, or now before the first note): rand() as stock
 function seed_rand(k)
   local()
-  global(rseed, abs_n)
+  global(rseed, abs_n, key_on, key_n, key_seed, key_vp)
 (
-  rseed > 0 ? seed_hash(abs_n, k) : rand()
+  key_on ? (
+    key_seed > 0 ? seed_hash(seed_mod(key_seed * 7919 + key_vp, 2147483647), key_n, k) : rand()
+  ) : (
+    rseed > 0 ? seed_hash(rseed * 7919, abs_n, k) : rand()
+  )
 );
 
 // envelope RAND: press n with seed s always gives the same sequence

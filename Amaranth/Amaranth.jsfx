@@ -337,14 +337,22 @@ function getBufferSize( len )
 
 function updateBuffer(L, R)
   local()
-  global()
+  global(rseed)  // [SEED-PATCH]
   instance(scopeptr, scopebuffermax, scopebuffer)
   (
     scopeptr[] = L;
     scopeptr += 1;
     scopeptr[] = R;
     scopeptr += 1;
-    scopeptr > scopebuffermax ? scopeptr = scopebuffer;
+    // [SEED-PATCH] with a seed the ring holds as many frames as the grains read around (stock writes one
+    // frame more, so a grain across the wrap point is a frame off), and the first frame is copied after the
+    // last one for the interpolation of a grain at the wrap point
+    rseed > 0 ? (
+      scopeptr == scopebuffer + 2 ? ( scopebuffermax[0] = L; scopebuffermax[1] = R; );
+      scopeptr >= scopebuffermax ? scopeptr = scopebuffer;
+    ) : (
+      scopeptr > scopebuffermax ? scopeptr = scopebuffer;
+    );
   );
  
 function serializeBuffer(reading)
@@ -597,13 +605,14 @@ function drawBuffer(x, y, w, h, fill)
     seed_pos = floor(play_position * srate + 0.5) - 1;
     (!seed_playing || abs(seed_pos - abs_n) > 64) ? (
       abs_n = seed_pos;
+      key_on = 0;  // until the next note-on the numbers follow the position
       // with a seed the write position of the ring buffer follows the project position, so the ring
       // wraps at the same moments in every run (a grain across the wrap point sounds different)
       rseed > 0 ? (
         updateBuffer ? (
-          outBuffer.scopeptr = outBuffer.scopebuffer + 2 * seed_mod(abs_n + 1, floor((outBuffer.scopebuffermax - outBuffer.scopebuffer) / 2) + 1);
+          outBuffer.scopeptr = outBuffer.scopebuffer + 2 * seed_mod(abs_n + 1, floor((outBuffer.scopebuffermax - outBuffer.scopebuffer) / 2));
         ) : (
-          fbBuffer.scopeptr = fbBuffer.scopebuffer + 2 * seed_mod(abs_n + 1, floor((fbBuffer.scopebuffermax - fbBuffer.scopebuffer) / 2) + 1);
+          fbBuffer.scopeptr = fbBuffer.scopebuffer + 2 * seed_mod(abs_n + 1, floor((fbBuffer.scopebuffermax - fbBuffer.scopebuffer) / 2));
         );
       );
     );
@@ -657,7 +666,9 @@ function drawBuffer(x, y, w, h, fill)
 
   curSample += 1;
   abs_n += 1;  // [SEED-PATCH]
-  inFrequent = (rseed > 0 ? (seed_mod(abs_n, 8) == 0) : ((curSample % 8) == 0));
+  key_n += 1;
+  inFrequent = key_on ? (key_seed > 0 ? (seed_mod(key_n, 8) == 0) : ((curSample % 8) == 0))
+                      : (rseed > 0 ? (seed_mod(abs_n, 8) == 0) : ((curSample % 8) == 0));
   
   amp = envelope_enabled ? (
     inFrequent ? (
@@ -691,7 +702,9 @@ function drawBuffer(x, y, w, h, fill)
         
         // Add note to list of active notes
         activeNoteMem[notesOn - 1] = lastNote;
-        // [SEED-PATCH] with a seed the grain clock and the pitch start at the note-on
+        // [SEED-PATCH] the key of this note (seed now, velocity, pitch); with a seed the grain clock
+        // and the pitch start at the note-on
+        seed_note_on(floor(lastVel_cur * 127 + 0.5), lastNote);
         rseed > 0 ? ( grains.nextGrain = 0; grainsFeedback.nextGrain = 0; inFrequent = 1; );
       ) : (notePtr[] == -1) ? ( // note-off
         notesOn = notesOn - 1;
@@ -1330,7 +1343,7 @@ function drawBuffer(x, y, w, h, fill)
     rseed = max(0, min(9999, rseed + (mouse_wheel > 0 ? 1 : -1) * ((mouse_cap & 8) ? 10 : 1)));
     mouse_wheel = 0;
   );
-  seed_over ? hinter.updateHintTime("Seed. With a seed, the same settings give the same grains at every\nposition, wherever playback starts. Free = new random every time.\n\nDrag up/down or scroll - change (Shift: steps of 10)\nCtrl + click - a new seed\nAlt + click - free");
+  seed_over ? hinter.updateHintTime("Seed. With a seed, a note gives the same grains wherever it is.\nOther seed, velocity or pitch: other grains. Read at the note-on.\nFree = new random every time.\n\nDrag up/down or scroll - change (Shift: steps of 10)\nCtrl + click - a new seed\nAlt + click - free");
   rseed != seed_old ? slider_automate(rseed);
   
   bw = 16.5 * (1+scaling);
