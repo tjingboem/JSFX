@@ -2,6 +2,8 @@
 
 This is a bundle of JSFX and scripts for reaper.
 
+> **This is a fork** of [JoepVanlier/JSFX](https://github.com/JoepVanlier/JSFX) (Saike's JSFX, MIT licence). The only plug-in changed here is **Amaranth**, which gets a Seed, an MPE mode and Filter 1 memories (see [Amaranth](#amaranth---granular-sampler) below). Everything else is as in the original. The ReaPack link in the installation steps installs the original, without these changes; for the changed Amaranth, copy the `Amaranth` folder of this repository into REAPER's `Effects/Saike Tools` folder.
+
 # Installation instructions
 
 The easiest way to use these, is to use Reapack.
@@ -515,7 +517,18 @@ It also has an option for linear phase FIR crossovers instead of the default IIR
 
 Granular sampler.
 
-**Manual** for Amaranth (including the Seed added in this fork): [Amaranth_Manual/Amaranth_Manual.md](Amaranth_Manual/Amaranth_Manual.md)
+**Added in this fork** (based on Amaranth 0.32):
+
+| Addition | What it does |
+|---|---|
+| **Seed** | A box at the bottom left of the sample viewer. With a seed, a note gives the same grains wherever it sits in the project, so a passage sounds the same after you move it. The grains follow the seed, the note's velocity and pitch, and the time since the note-on. "Seed free" is the original behaviour. |
+| **MPE mode** | A box under the Seed box: "MPE off" or the pitch bend range (1 to 96 semitones, 48 by default). With MPE on, every MIDI channel is one voice with its own pitch bend (the grains glide), velocity and pressure (loudness), CC74 (brightness, through Filter 1 per note) and Lift (release, 8 times shorter to 8 times longer). The amplitude envelope works per note. Channel 1, the manager channel, bends, presses and brightens all notes at once. Made to work with MPE takes written by MPEcreator or played on an MPE controller. |
+| **Filter 1 per note (M)** | The small box next to Filter 1's Cutoff has a fourth choice, M: with MPE on, Filter 1 runs once for every note and each note's CC74 opens its own filter. |
+| **Filter 1 memories** | Each choice of that box (-, 1, 2, M) remembers its own Type, Cutoff, Reso and range, as separate REAPER parameters (F1/-, F1/1, F1/2, F1/M), so each can have its own automation. |
+
+With MPE off and the Seed free, Amaranth works as the original.
+
+**Manual** for Amaranth, with chapters on the Seed and MPE: [Amaranth_Manual/Amaranth_Manual.md](Amaranth_Manual/Amaranth_Manual.md) (also as [Amaranth.odt](Amaranth_Manual/Amaranth.odt)).
 
 ## Multi-channel spectral analyser with sonogram and time window - Tool
 I needed a plugin that I could keep open on one screen to monitor things.
