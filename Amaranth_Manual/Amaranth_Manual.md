@@ -195,6 +195,26 @@ With a seed the envelope RAND button gives the same sequence of envelopes for th
 
 MPE (MIDI Polyphonic Expression) gives every note its own MIDI channel, so each note can have its own pitch bend, pressure and slide. MPEcreator writes such takes; an MPE controller plays them.
 
+**MPE off:** Amaranth works as described in the other chapters. **MPE on:** every MIDI channel is one voice, and every grain belongs to the voice it was started for. A new grain picks one of the notes that are held or still in their release.
+
+### All MPE changes at a glance
+
+| Part | Stock Amaranth | With MPE on |
+|---|---|---|
+| MPE box | Not there | Under the Seed box: "MPE off" or the bend range, 1 to 96 semitones |
+| Notes and channels | All channels play one sound | Every channel is one voice; each grain belongs to its note |
+| Pitch bend | Ignored | Bends each note's grains while they sound, by the range of the MPE box |
+| Velocity | Ignored by the amplitude envelope | The loudness of each note (velocity squared) |
+| Pressure | Ignored | The loudness of each note, multiplied with the velocity |
+| CC74 | Ignored | The brightness of each note, through Filter 1 on M |
+| Lift | Ignored | The release of each note: 8 times shorter to 8 times longer |
+| Channel 1 | An ordinary channel | The manager channel: its bend, pressure and CC74 work on all notes |
+| Amplitude envelope | One for all, and only when its toggle is on | One per note, always on |
+| Filter 1 | One filter after all grains | On M: one filter per note, moved by its CC74 |
+| Filter 1 settings | One set of Type, Cutoff and Reso | A memory per box choice (-, 1, 2, M), each with its own REAPER parameters, with MPE on or off (see Filter 1 memories) |
+
+### The MPE box
+
 The MPE box sits under the Seed box. It shows "MPE off", or the pitch bend range when MPE is on, for example "MPE ±48".
 
 | Action | Result |
@@ -205,19 +225,21 @@ The MPE box sits under the Seed box. It shows "MPE off", or the pitch bend range
 
 Set the range to the one your take or controller uses; with MPEcreator that is the pitch bend range in its Settings.
 
-**MPE off:** Amaranth works as described in the other chapters.
-
-**MPE on:** every MIDI channel is one voice, and every grain belongs to the voice it was started for. A new grain picks one of the notes that are held or still in their release.
+### Per note: the five dimensions
 
 | Dimension | What it does |
 |---|---|
-| **Pitch** (pitch bend) | Bends that note's grains while they sound, so a curve glides instead of stepping from grain to grain. The bend of channel 1, the MPE manager channel, moves all notes by ±2 semitones. |
-| **Velocity** (strike) | The loudness of that note's grains. |
-| **Pressure** (channel pressure) | Also the loudness of that note's grains, multiplied with the velocity, so each note of a chord swells on its own. Until a pressure message arrives for a note, it has full pressure, so takes without pressure still sound. The pressure of channel 1 scales the loudness of all notes. |
-| **CC74** (slide) | The brightness of that note, through Filter 1 per note (see below). Each channel's CC74 moves only its own note. The CC74 of channel 1 is added to every note's own CC74. |
+| **Pitch** (pitch bend) | Bends that note's grains while they sound, so a curve glides instead of stepping from grain to grain. |
+| **Velocity** (strike) | The loudness of that note's grains: 127 = 0 dB, 100 = −4 dB, 64 = −12 dB, 30 = −25 dB. |
+| **Pressure** (channel pressure) | Also the loudness of that note's grains, multiplied with the velocity, so each note of a chord swells on its own: 127 = full, 64 = about half, 0 = silent. Until a pressure message arrives for a note, it has full pressure, so takes without pressure still sound. |
+| **CC74** (slide) | The brightness of that note, through Filter 1 per note (see CC74 and Filter 1). Each channel's CC74 moves only its own note. |
 | **Lift** (note-off velocity) | The release of that note: 64 = the Release knob, 127 makes it 8 times shorter, 1 makes it 8 times longer, 85 halves it, 43 doubles it. With the Release knob at its default (about 400 ms) that is from about 50 ms to about 3.2 s. 0 counts as no lift (the knob), because REAPER writes 0 when a note has no lift. |
 
-**Channel 1 for all notes.** Channel 1 is the MPE manager channel. What you draw there works on every note at once, on top of each note's own curves:
+Pressure and CC74 are smoothed over about 5 ms, so steep curves do not click.
+
+### Channel 1 for all notes
+
+Channel 1 is the MPE manager channel. What you draw there works on every note at once, on top of each note's own curves:
 
 | Channel 1 | What it does to all notes |
 |---|---|
@@ -227,7 +249,9 @@ Set the range to the one your take or controller uses; with MPEcreator that is t
 
 At every play start, and after a jump, channel 1 goes back to bend 0, full pressure and CC74 0, until its curves send a new value.
 
-**CC74 and Filter 1.** To make CC74 work, set Filter 1 up for MPE:
+### CC74 and Filter 1
+
+To make CC74 work, set Filter 1 up for MPE:
 
 1. Choose a **type** for Filter 1; **LP** is the clearest. With "-" (off) there is nothing to open.
 2. Turn the **Cutoff** knob down until the sound is dull: that is where a note starts.
@@ -238,15 +262,28 @@ Filter 1 then runs once for every note, with its own type, Cutoff and Reso, and 
 
 > cutoff of a note = the Cutoff knob (or the F1/M Freq automation at that moment) + the range × (CC74 of the note + CC74 of channel 1) / 127
 
-A note without CC74, or with CC74 0, sits at the knob. CC74 127 adds the full range; the cutoff cannot go above the knob's maximum, so keep the knob or its automation low enough to leave room. With M chosen, the single Filter 1 after all notes is skipped; Pre-Gain still comes before the filter, now per note. Filter 2 stays one filter after all notes. Without MPE, M does nothing and Filter 1 works as usual.
+| Situation | Result |
+|---|---|
+| A note without CC74, or with CC74 0 | Sits at the Cutoff knob |
+| CC74 127 | Adds the full range; the cutoff cannot go above the knob's maximum, so keep the knob or its automation low enough to leave room |
+| Pre-Gain | Still comes before the filter, now per note |
+| The single Filter 1 after all notes | Skipped while M is chosen |
+| Filter 2 | Stays one filter after all notes |
+| M without MPE | Does nothing; Filter 1 works as usual |
 
-**Drawing CC74 in the piano roll.** REAPER writes new CC points on the MIDI editor's current channel. Set the editor to the note's channel first (the channel menu at the bottom of the MIDI editor), or the curve lands on another channel and the note does not react. MPEcreator's CC74 button shows the lane.
+### Working with CC74 in REAPER
 
-**Envelope and CC74 together.** An automation envelope on **F1/M Freq** sets where all notes start, and can move over the whole piece; each note's CC74 opens that note above it. The Cutoff knob follows the envelope during playback, and the ring moves along.
+| Task | How |
+|---|---|
+| Drawing CC74 in the piano roll | REAPER writes new CC points on the MIDI editor's current channel. Set the editor to the note's channel first (the channel menu at the bottom of the MIDI editor), or the curve lands on another channel and the note does not react. MPEcreator's CC74 button shows the lane. |
+| An envelope and CC74 together | An automation envelope on **F1/M Freq** sets where all notes start, and can move over the whole piece; each note's CC74 opens that note above it. The Cutoff knob follows the envelope during playback, and the ring moves along. |
+| All notes at once | Draw CC74 on channel 1 (see Channel 1 for all notes). |
 
-**The amplitude envelope per note.** With MPE on, Attack, Decay, Sustain and Release work for every note separately. Amaranth then sounds only while notes play or release, also when the envelope toggle is off. A released note keeps making grains during its release.
+### The amplitude envelope per note
 
-**Good to know:**
+With MPE on, Attack, Decay, Sustain and Release work for every note separately. Amaranth then sounds only while notes play or release, also when the envelope toggle is off. A released note keeps making grains during its release; Lift sets how long that release lasts.
+
+### Good to know
 
 - One note per channel, as in MPE: a second note on the same channel replaces the first.
 - MPE mode is quieter than MPE off: velocity, pressure and Sustain all lower the level. Raise Post-Gain or Sustain when needed.
