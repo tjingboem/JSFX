@@ -33,8 +33,8 @@ function grainPrepFall(N)
 
 function initGrain(_ptr, _nTransition, nHold, _nTransition2, _ptrMin, _ptrMax, speed, _lmul, _rmul)
   local()
-  instance(advance, loc, ptrMin, ptrMax, nTransition, nTransition2, N2, N3, idx, ds, lmul, rmul)
-  global()  
+  instance(advance, loc, ptrMin, ptrMax, nTransition, nTransition2, N2, N3, idx, ds, lmul, rmul, voice)  // [MPE-PATCH] voice
+  global(_G_VOICE)
   (
     ( idx <= N3 ) ? ( 0 ) : (
       loc = .5*_ptr;
@@ -47,6 +47,7 @@ function initGrain(_ptr, _nTransition, nHold, _nTransition2, _ptrMin, _ptrMax, s
       N2 = nTransition + nHold;
       N3 = N2 + _nTransition2;
       advance = speed;
+      voice = _G_VOICE;  // [MPE-PATCH]
       idx = 0;
       loc < .5*ptrMin ? (
         loc += .5*(ptrMax - ptrMin);
@@ -91,8 +92,8 @@ function grainRead_LQ()
            nTransition, nTransition2, N2, N3, idx,
            y0, y1, y2, b1, lOut, rOut, outL, outR,
            loc, hloc, ptrMin, ptrMax, 
-           advance, hadvance, lmul, rmul)
-  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS)
+           advance, hadvance, lmul, rmul, voice)
+  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g)  // [MPE-PATCH]
   (
     ( idx < N3 ) ? (
       floc = floor(loc);
@@ -131,15 +132,15 @@ function grainRead_LQ()
       rOut = outR * (ptr[1] * (1-frac) + ptr[3]*frac);
       
       idx += 1;
-      loc += advance;
+      loc += advance * mpe_bf[voice];  // [MPE-PATCH] the bend of its voice, now
       
       loc > .5*ptrMax ? (
         loc -= .5*(ptrMax - ptrMin);
       );
       
       ACTIVE_GRAINS += 1;
-      _G_L += lOut;
-      _G_R += rOut;
+      _G_L += lOut * mpe_g[voice];  // [MPE-PATCH] loudness of its voice (the window sum below is not scaled)
+      _G_R += rOut * mpe_g[voice];
       _G_GL += outL;
       _G_GR += outR;
     ) : ( idx += 1; );
@@ -153,8 +154,8 @@ function grainRead_HQ()
            nTransition, nTransition2, N2, N3, idx,
            y0, y1, y2, b1, lOut, rOut, outL, outR,
            loc, hloc, ptrMin, ptrMax, 
-           advance, hadvance, lmul, rmul)
-  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS)
+           advance, hadvance, lmul, rmul, voice)
+  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g)  // [MPE-PATCH]
   (
     ( idx < N3 ) ? (
       ptr = 2*loc - floor(2*loc) + floor(loc)*2;
@@ -209,15 +210,15 @@ function grainRead_HQ()
       rOut = outL * (((id3*frac+id2)*frac+id1)*frac+id0);
       
       idx += 1;
-      loc += advance;
+      loc += advance * mpe_bf[voice];  // [MPE-PATCH] the bend of its voice, now
       
       loc > .5*ptrMax ? (
         loc -= .5*(ptrMax - ptrMin);
       );
       
       ACTIVE_GRAINS += 1;
-      _G_L += lOut;
-      _G_R += rOut;
+      _G_L += lOut * mpe_g[voice];  // [MPE-PATCH] loudness of its voice (the window sum below is not scaled)
+      _G_R += rOut * mpe_g[voice];
       _G_GL += outL;
       _G_GR += outR;
       

@@ -43,8 +43,10 @@ slider65:max_grain=0<0,3,1{15,30,45,60}>-maximum grains
 slider66:grain_type=0<0,5,{Flat-Top,Peaky,Spaced,Rise,Decay}>-window type
 slider67:stochasticity=0<0,1,0.000001>-stochasticity
 slider68:rseed=0<0,9999,1>-Seed (0 = free)
+slider69:mpe_range=0<0,96,1>-MPE bend range (0 = off)
 
 import Amaranth_seed.jsfx-inc
+import Amaranth_mpe.jsfx-inc
 import Amaranth_widgets.jsfx-inc
 import Amaranth_envelopes.jsfx-inc
 import Amaranth_grainlib.jsfx-inc
@@ -527,6 +529,8 @@ function drawBuffer(x, y, w, h, fill)
   
   // Temporary storage for cropping
   temporaryBuf = 6*bufSize;
+  mpe_base = 8*bufSize;  // [MPE-PATCH] voices and events (free memory)
+  mpe_init();
   
   fbBuffer.initBuffer(10*bufSize, 10*bufSize + bufSize-4);
   
@@ -620,6 +624,7 @@ function drawBuffer(x, y, w, h, fill)
   ) : seed_playing = 0;
   
   notePtr = note_mem;
+  mpe_block_start();  // [MPE-PATCH]
   while (midirecv(offset,msg1,msg2,msg3)) (
     noteOn = msg1>$x8F&&msg1<$xA0 && msg3!=0;
     noteOff = (msg1>$x7F&&msg1<$x90) || (msg1>$x89&&msg1<$xA0 && msg3==0);
@@ -652,9 +657,11 @@ function drawBuffer(x, y, w, h, fill)
       );
     );
       
+    mpe_range > 0 ? mpe_store(offset,msg1,msg2,msg3);  // [MPE-PATCH]
     midisend(offset,msg1,msg2,msg3); // passthrough MIDI events
   );
   notePtr[]       = -1337;    // Signal end of note buffer
+  mpe_block_end();  // [MPE-PATCH]
   notePtr         = note_mem;
   curSample       = -1;        // Current sample in block
   notes_remain    = 1;        // End of the note buffer?
@@ -670,7 +677,7 @@ function drawBuffer(x, y, w, h, fill)
   inFrequent = key_on ? (key_seed > 0 ? (seed_mod(key_n, 8) == 0) : ((curSample % 8) == 0))
                       : (rseed > 0 ? (seed_mod(abs_n, 8) == 0) : ((curSample % 8) == 0));
   
-  amp = envelope_enabled ? (
+  amp = (envelope_enabled && mpe_range == 0) ? (  // [MPE-PATCH] with MPE the envelope works per voice
     inFrequent ? (
       c_sustain == 0 ? c_sustain = amp_sustain;
       c_sustain = 0.97 * c_sustain + 0.03 * amp_sustain;
@@ -747,6 +754,15 @@ function drawBuffer(x, y, w, h, fill)
     );
   );
 
+  // [MPE-PATCH] the MPE events of this sample and the voices
+  mpe_range > 0 ? (
+    inFrequent ? (
+      amp_env.calc_times(amp_atk, amp_decay, amp_sustain, amp_release);
+      mpe_krise = amp_env.k_rise; mpe_kdecay = amp_env.k_decay; mpe_krelease = amp_env.k_release;
+      mpe_atks = amp_env.env_attack_samples; mpe_sus = amp_env.m_sustain;
+    );
+    mpe_sample(curSample, inFrequent);
+  );
   env1    = envWindow1.evaluateEnvelope(notesOn);
   env2    = envWindow2.evaluateEnvelope(notesOn);
   
@@ -809,6 +825,13 @@ function drawBuffer(x, y, w, h, fill)
   inFrequent ? (
     spd = cSpeed;
     Octaver ? ( spd = spd * 2^(floor(octaveMin) + floor((floor(octaveMax) - floor(octaveMin) + 1)*seed_rand(21))); );  // [SEED-PATCH]
+    mpe_range > 0 ? (
+      // [MPE-PATCH] the next grain belongs to a sounding voice: its note sets the pitch, its bend comes per sample
+      mpe_pick();
+      _G_VOICE = mpe_cur;
+      (pitchFollow && mpe_cur < 16) ? ( spd = spd * 2^((mpe_pitch[mpe_cur]-(floor(RefNote)+60))/12); );
+    ) : (
+      _G_VOICE = 16;
     pitchFollow ? (
       (notesOn > 0) ? (
         lastNote = activeNoteMem[floor(seed_rand(22) * notesOn)];  // [SEED-PATCH]
@@ -816,6 +839,12 @@ function drawBuffer(x, y, w, h, fill)
       );
       spd = spd * noteFollowFactor;
     );
+    );
+  );
+  // [MPE-PATCH] CC74 of the voice shifts the Position of its grains (64 = none, 0 and 127 = half the loop region)
+  (mpe_range > 0 && mpe_cur < 16) ? (
+    curPos = 1 - min(1, max(0, cPosition + (mpe_cc74[mpe_cur] - 64) / 128));
+    readBufCur = (1-LoopStart) + (LoopStart-LoopEnd)*curPos;
   );
   grains.granulator_update(cGrainSize, useAbsoluteVar, grainVariance, useAbsoluteDist, grainOverlap, spd, spdSpread, panSpread, reverseProb, 1, readBufCur, readBufMin, readBufMax, outBuffer.scopeptr, curPos, pitchTimeInvariance, updateBuffer);
   
@@ -1345,6 +1374,52 @@ function drawBuffer(x, y, w, h, fill)
   );
   seed_over ? hinter.updateHintTime("Seed. With a seed, a note gives the same grains wherever it is.\nOther seed, velocity or pitch: other grains. Read at the note-on.\nFree = new random every time.\n\nDrag up/down or scroll - change (Shift: steps of 10)\nCtrl + click - a new seed\nAlt + click - free");
   rseed != seed_old ? slider_automate(rseed);
+
+  // [MPE-PATCH] the MPE box under the Seed box: drag up/down or scroll = bend range 0 to 96 (Shift: steps of 10),
+  // Ctrl+click = 48, Alt+click = off
+  mpe_x = seed_x;
+  mpe_y = seed_y + seed_h + 3 * (1 + scaling);
+  gfx_setfont(TOGGLE_FONT);
+  mpe_range > 0 ? ( sprintf(#mpe_str, "MPE ±%d", mpe_range); ) : ( strcpy(#mpe_str, "MPE off"); );
+  gfx_measurestr(#mpe_str, mpe_w, mpe_h);
+  mpe_w += 8 * (1 + scaling);
+  mpe_h += 2 * (1 + scaling);
+  mpe_over = !comboboxOpen && mouse_x >= mpe_x && mouse_x <= mpe_x + mpe_w && mouse_y >= mpe_y && mouse_y <= mpe_y + mpe_h;
+  gfx_set(toggle_r, toggle_g, toggle_b, mpe_range > 0 ? .35 : .12);
+  gfx_rect(mpe_x, mpe_y, mpe_w, mpe_h);
+  gfx_set(widget_r, widget_g, widget_b, widget_a);
+  gfx_line(mpe_x, mpe_y, mpe_x + mpe_w, mpe_y);
+  gfx_line(mpe_x, mpe_y, mpe_x, mpe_y + mpe_h);
+  gfx_line(mpe_x + mpe_w, mpe_y, mpe_x + mpe_w, mpe_y + mpe_h);
+  gfx_line(mpe_x, mpe_y + mpe_h, mpe_x + mpe_w, mpe_y + mpe_h);
+  gfx_set(knob_font_color2_r, knob_font_color2_g, knob_font_color2_b, knob_font_color2_a);
+  gfx_x = mpe_x + 4 * (1 + scaling);
+  gfx_y = mpe_y + 1 * (1 + scaling);
+  gfx_drawstr(#mpe_str);
+  mpe_old = mpe_range;
+  mpe_left = mouse_cap & 1;
+  (mpe_left && !mpe_lastleft && mpe_over) ? (
+    (mouse_cap & 4) ? (
+      mpe_range = 48;
+    ) : (mouse_cap & 16) ? (
+      mpe_range = 0;
+    ) : (
+      mpe_drag = 1;
+      mpe_y0 = mouse_y;
+      mpe_v0 = mpe_range;
+    );
+  );
+  (mpe_drag && mpe_left) ? (
+    mpe_range = max(0, min(96, mpe_v0 + floor((mpe_y0 - mouse_y) / 4) * ((mouse_cap & 8) ? 10 : 1)));
+  );
+  !mpe_left ? mpe_drag = 0;
+  mpe_lastleft = mpe_left;
+  (mpe_over && mouse_wheel != 0) ? (
+    mpe_range = max(0, min(96, mpe_range + (mouse_wheel > 0 ? 1 : -1) * ((mouse_cap & 8) ? 10 : 1)));
+    mouse_wheel = 0;
+  );
+  mpe_over ? hinter.updateHintTime("MPE. Off: Amaranth as always. On: every MIDI channel is a voice\nwith its own pitch bend (this range in semitones; channel 1 bends all\nnotes 2 semitones), Velocity and Pressure (loudness), CC74 (Position)\nand Lift (release). The amplitude envelope then works per note.\n\nDrag up/down or scroll - bend range (Shift: steps of 10)\nCtrl + click - 48\nAlt + click - off");
+  mpe_range != mpe_old ? slider_automate(mpe_range);
   
   bw = 16.5 * (1+scaling);
   bh = 12 * (1+scaling);

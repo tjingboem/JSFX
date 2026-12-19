@@ -1,0 +1,151 @@
+// [MPE-PATCH] MPE for Amaranth (added by tools/patch_amaranth.py in ReaTjingboem)
+// MPE on (slider69 mpe_range 1 to 96): every MIDI channel is one voice. Each grain remembers the voice it was
+// started for (_G_VOICE); its speed follows that channel's pitch bend while it sounds (mpe_bf) and its loudness
+// follows that voice's envelope, velocity and pressure (mpe_g). CC74 shifts the Position of that voice's grains,
+// the note-off velocity (Lift) scales its release. Channel 1 is the MPE manager channel: its bend (+-2 semitones)
+// moves all voices. Voice 16 = MPE off (factor 1, gain 1), voice 17 = no voice sounding (gain 0).
+@init
+
+function mpe_init()
+  local(v)
+  global(mpe_base, mpe_bf, mpe_g, mpe_held, mpe_env, mpe_t, mpe_velg, mpe_press, mpe_pg, mpe_usep, mpe_pseen,
+         mpe_cc74, mpe_braw, mpe_krel, mpe_pitch, mpe_ev, mpe_ptr, mpe_next, mpe_mgr, mpe_cur, _G_VOICE)
+(
+  mpe_bf = mpe_base;          mpe_g = mpe_base + 32;     mpe_held = mpe_base + 64;  mpe_env = mpe_base + 96;
+  mpe_t = mpe_base + 128;     mpe_velg = mpe_base + 160; mpe_press = mpe_base + 192; mpe_pg = mpe_base + 224;
+  mpe_usep = mpe_base + 256;  mpe_pseen = mpe_base + 288; mpe_cc74 = mpe_base + 320; mpe_braw = mpe_base + 352;
+  mpe_krel = mpe_base + 384;  mpe_pitch = mpe_base + 416;
+  mpe_ev = mpe_base + 1024;
+  memset(mpe_base, 0, 1024);
+  v = 0;
+  loop(18,
+    mpe_bf[v] = 1; mpe_g[v] = 0; mpe_cc74[v] = 64; mpe_krel[v] = 1; mpe_pitch[v] = 60; mpe_pg[v] = 1;
+    v += 1;
+  );
+  mpe_g[16] = 1;
+  mpe_mgr = 0;
+  mpe_cur = 17;
+  _G_VOICE = 16;
+  mpe_ptr = mpe_ev;
+  mpe_ptr[] = -1337;
+  mpe_next = -1337;
+);
+
+// @block: keep the MIDI events MPE needs (note on/off, pitch bend, channel pressure, CC74)
+function mpe_store(ofs, m1, m2, m3)
+  local(t)
+  global(mpe_ptr)
+(
+  t = m1 & $xF0;
+  (t == $x80 || t == $x90 || t == $xE0 || t == $xD0 || (t == $xB0 && m2 == 74)) ? (
+    mpe_ptr[0] = ofs; mpe_ptr[1] = t; mpe_ptr[2] = m1 & 15; mpe_ptr[3] = m2; mpe_ptr[4] = m3;
+    mpe_ptr += 5;
+  );
+);
+
+function mpe_block_start()
+  global(mpe_ptr, mpe_ev)
+(
+  mpe_ptr = mpe_ev;
+);
+
+function mpe_block_end()
+  global(mpe_ptr, mpe_ev, mpe_next)
+(
+  mpe_ptr[] = -1337;
+  mpe_ptr = mpe_ev;
+  mpe_next = mpe_ptr[];
+);
+
+function mpe_event(t, c, d1, d2)
+  local(lift)
+  global(mpe_held, mpe_env, mpe_t, mpe_velg, mpe_press, mpe_usep, mpe_pseen, mpe_cc74, mpe_braw, mpe_krel,
+         mpe_pitch, mpe_mgr)
+(
+  (t == $x90 && d2 > 0) ? (
+    mpe_held[c] = 1; mpe_pitch[c] = d1; mpe_velg[c] = (d2 / 127) * (d2 / 127);
+    mpe_t[c] = 0; mpe_krel[c] = 1;
+    mpe_usep[c] = mpe_pseen[c];
+  ) : (t == $x80 || t == $x90) ? (
+    (mpe_held[c] && mpe_pitch[c] == d1) ? (
+      mpe_held[c] = 0;
+      // Lift 1 to 127 scales the release (64 = the Release knob, 127 about 4x shorter, 1 about 4x longer);
+      // 0 or a note-on with velocity 0 = no lift
+      lift = (t == $x80 && d2 > 0) ? d2 : 64;
+      mpe_krel[c] = 2 ^ ((lift - 64) / 32);
+      mpe_pseen[c] = 0;
+    );
+  ) : (t == $xE0) ? (
+    c == 0 ? ( mpe_mgr = (d1 + d2 * 128 - 8192) / 8192 * 2; ) : ( mpe_braw[c] = (d1 + d2 * 128 - 8192) / 8192; );
+  ) : (t == $xD0) ? (
+    mpe_press[c] = d1 / 127;
+    mpe_pseen[c] = 1;
+    (mpe_held[c] || mpe_env[c] > 0.0001) ? mpe_usep[c] = 1;
+  ) : (t == $xB0) ? (
+    mpe_cc74[c] = d1;
+  );
+);
+
+// @sample, after the notes of this sample: the events, then every voice's envelope and gain
+function mpe_sample(cur, frequent)
+  local(v, held, env, pk)
+  global(mpe_ptr, mpe_next, mpe_bf, mpe_g, mpe_held, mpe_env, mpe_t, mpe_velg, mpe_press, mpe_pg, mpe_usep,
+         mpe_braw, mpe_krel, mpe_mgr, mpe_range, srate, mpe_krise, mpe_kdecay, mpe_krelease, mpe_atks, mpe_sus)
+(
+  while (mpe_next == cur) (
+    mpe_event(mpe_ptr[1], mpe_ptr[2], mpe_ptr[3], mpe_ptr[4]);
+    mpe_ptr += 5;
+    mpe_next = mpe_ptr[];
+  );
+  frequent ? (
+    v = 0;
+    loop(16,
+      mpe_bf[v] = 2 ^ ((mpe_braw[v] * mpe_range + mpe_mgr) / 12);
+      v += 1;
+    );
+  );
+  pk = 1 - exp(-1 / (0.005 * srate));   // pressure smoothed over about 5 ms
+  v = 0;
+  loop(16,
+    held = mpe_held[v];
+    env = mpe_env[v];
+    (held || env > 0.00001) ? (
+      mpe_t[v] < mpe_atks ? (
+        env += mpe_krise * (1 - env);
+        mpe_t[v] += 1;
+      ) : held ? (
+        env += mpe_kdecay * (mpe_sus - env);
+      ) : (
+        env -= min(1, mpe_krelease * mpe_krel[v]) * env;
+      );
+      mpe_env[v] = env;
+      mpe_pg[v] += ((mpe_usep[v] ? mpe_press[v] : 1) - mpe_pg[v]) * pk;
+      mpe_g[v] = env * mpe_velg[v] * mpe_pg[v];
+    ) : (
+      mpe_env[v] = 0;
+      mpe_g[v] = 0;
+    );
+    v += 1;
+  );
+);
+
+// every 8 samples: the voice the next grain belongs to (a voice that is held or still in its release)
+function mpe_pick()
+  local(n, v, k)
+  global(mpe_held, mpe_env, mpe_cur)
+(
+  n = 0; v = 0;
+  loop(16, (mpe_held[v] || mpe_env[v] > 0.0001) ? n += 1; v += 1; );
+  n > 0 ? (
+    k = floor(seed_rand(22) * n) + 1;
+    v = -1;
+    while (
+      v += 1;
+      (mpe_held[v] || mpe_env[v] > 0.0001) ? k -= 1;
+      k > 0 && v < 15
+    );
+    mpe_cur = v;
+  ) : (
+    mpe_cur = 17;
+  );
+);

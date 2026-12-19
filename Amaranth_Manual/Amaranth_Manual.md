@@ -2,7 +2,7 @@
 
 ## What it is
 
-Amaranth is a granular sampler by Joep Vanlier (Saike), MIT licence. It records the audio that comes into its track and plays it back as many short overlapping grains, controlled by MIDI notes. This manual describes version 0.32 in this repository, which adds one control to the original: the **Seed**, which makes the random parts of the sound repeatable (see the chapter Seed).
+Amaranth is a granular sampler by Joep Vanlier (Saike), MIT licence. It records the audio that comes into its track and plays it back as many short overlapping grains, controlled by MIDI notes. This manual describes version 0.32 in this repository, which adds two controls to the original: the **Seed**, which makes the random parts of the sound repeatable, and **MPE**, which makes every note play with its own pitch bend, pressure, slide and lift (see the chapters Seed and MPE).
 
 Hold the mouse over any control to see a short hint next to it.
 
@@ -23,7 +23,7 @@ MIDI notes set the pitch (Follow MIDI pitch), start the amplitude envelope and r
 
 ## The window
 
-- **Top right:** the waveform (the buffer), with the loop region, the position bar and the grains drawn on it. Inside it, at the left: Freeze, Store sample in preset, the maximum number of grains, HQ and Seed. At the right: RESET and CROP.
+- **Top right:** the waveform (the buffer), with the loop region, the position bar and the grains drawn on it. Inside it, at the left: Freeze, Store sample in preset, the maximum number of grains, HQ, Seed and MPE. At the right: RESET and CROP.
 - **Under the waveform:** the grain strip (Position to Max Octave).
 - **Under the grain strip:** ENVELOPE 1 and ENVELOPE 2.
 - **Left column:** the amplitude envelope, Pitch and Ref Note, Pre-Gain and Post-Gain, Filter 1 and Filter 2.
@@ -89,7 +89,9 @@ The small square at the top right of some knobs is a toggle that changes how tha
 
 The toggle switches the envelope on. Off (default): Amaranth sounds all the time. On: a note-on starts **Attack**, then **Decay** to the **Sustain** level while a note is held, and **Release** after the last note-off. Attack, Decay and Release are in ms; Sustain in %.
 
-The amplitude envelope does not respond to velocity. To make velocity change the loudness, route an envelope with VEL on to Post-Gain (see Modulation).
+The amplitude envelope does not respond to velocity. To make velocity change the loudness, route an envelope with VEL on to Post-Gain (see Modulation), or switch MPE on.
+
+With MPE on, the envelope works per note and is always on; the toggle then has no effect (see MPE).
 
 ## Filters
 
@@ -150,7 +152,7 @@ The Seed box sits under HQ in the waveform area. It shows "Seed free" or "Seed" 
 Three things decide which grains a note gets:
 
 - **The Seed at the note-on.** The Seed is a parameter, so it can have an envelope in REAPER. A step in that envelope gives a passage its own variant, and going back to an earlier value brings that variant back exactly. The Seed is read at the note-on: a change in the middle of a note acts from the next note.
-- **The velocity.** Another velocity gives other grains. A difference of a few steps is not heard in the loudness (the amplitude envelope ignores velocity), so it is a way to vary a repeated note.
+- **The velocity.** Another velocity gives other grains. With MPE off, a difference of a few steps is not heard in the loudness (the amplitude envelope ignores velocity), so it is a way to vary a repeated note. With MPE on, velocity also sets the loudness.
 - **The pitch.** Every pitch gets its own grains.
 
 Notes that start on the same sample (a chord) count together, in any order. With a seed, a new grain starts on every note-on.
@@ -165,6 +167,41 @@ With a seed the envelope RAND button gives the same sequence of envelopes for th
 - Before the first note after the play start, the grains follow the position in the project. With the amplitude envelope off, Amaranth sounds there too.
 - A play start in the middle of a note: REAPER does not send that note-on, so the note is not heard as written until the next note-on.
 - Envelopes with TRIG off run on their own clock, not tied to the notes or the project. Keep TRIG on for a repeatable result.
+
+## MPE (added in this repository)
+
+MPE (MIDI Polyphonic Expression) gives every note its own MIDI channel, so each note can have its own pitch bend, pressure and slide. MPEcreator writes such takes; an MPE controller plays them.
+
+The MPE box sits under the Seed box. It shows "MPE off", or the pitch bend range when MPE is on, for example "MPE ±48".
+
+| Action | Result |
+|---|---|
+| Drag up / down, or scroll | Change the bend range, 0 to 96 semitones (Shift: steps of 10). 0 is off. |
+| Ctrl + click | 48, the MPE default and the range MPEcreator uses |
+| Alt + click | Off |
+
+Set the range to the one your take or controller uses; with MPEcreator that is the pitch bend range in its Settings.
+
+**MPE off:** Amaranth works as described in the other chapters.
+
+**MPE on:** every MIDI channel is one voice, and every grain belongs to the voice it was started for. A new grain picks one of the notes that are held or still in their release.
+
+| Dimension | What it does |
+|---|---|
+| **Pitch** (pitch bend) | Bends that note's grains while they sound, so a curve glides instead of stepping from grain to grain. The bend of channel 1, the MPE manager channel, moves all notes by ±2 semitones. |
+| **Velocity** (strike) | The loudness of that note's grains. |
+| **Pressure** (channel pressure) | Also the loudness of that note's grains, multiplied with the velocity, so each note of a chord swells on its own. Until a pressure message arrives for a note, it has full pressure, so takes without pressure still sound. |
+| **CC74** (slide) | Moves that note's grains through the sample: an offset to Position. 64 = no change, 0 and 127 = half the loop region back or forward. |
+| **Lift** (note-off velocity) | The release of that note: 64 = the Release knob, 127 about 4 times shorter, 1 about 4 times longer. 0 counts as no lift (the knob), because REAPER writes 0 when a note has no lift. |
+
+**The amplitude envelope per note.** With MPE on, Attack, Decay, Sustain and Release work for every note separately. Amaranth then sounds only while notes play or release, also when the envelope toggle is off. A released note keeps making grains during its release.
+
+**Good to know:**
+
+- One note per channel, as in MPE: a second note on the same channel replaces the first.
+- MPE mode is quieter than MPE off: velocity, pressure and Sustain all lower the level. Raise Post-Gain or Sustain when needed.
+- Follow MIDI pitch still decides whether the note sets the pitch; the bend works in both cases.
+- The Seed works the same with MPE on: a note gives the same grains wherever it is.
 
 ## CPU
 
