@@ -1,0 +1,171 @@
+# Amaranth
+
+## What it is
+
+Amaranth is a granular sampler by Joep Vanlier (Saike), MIT licence. It records the audio that comes into its track and plays it back as many short overlapping grains, controlled by MIDI notes. This manual describes version 0.32 in this repository, which adds one control to the original: the **Seed**, which makes the random parts of the sound repeatable (see the chapter Seed).
+
+Hold the mouse over any control to see a short hint next to it.
+
+## How it works
+
+Amaranth keeps a buffer of the most recent audio on its track: about 5.5 seconds at 48 kHz, 5.9 seconds at 44.1 kHz. The waveform at the top of the window shows that buffer. Grains are short pieces read from it, each with its own window (fade in and out), speed, direction and pan. Many grains at once give a texture; the grain controls decide how dense, how scattered and how pitched it is.
+
+The signal path:
+
+1. The track input (plus Feedback, if set) is written into the buffer, unless Freeze is on.
+2. The grains read from the buffer.
+3. Pre-Gain, then Filter 1, then Filter 2.
+4. Post-Gain, then the amplitude envelope (if on).
+
+MIDI notes set the pitch (Follow MIDI pitch), start the amplitude envelope and restart the two modulation envelopes. The MIDI is passed on to the next plug-in unchanged.
+
+**What you need on the track:** audio to granulate, and MIDI notes to play it. Put an audio item (or a live input) and a MIDI item on the same track, or send audio to the track. With the amplitude envelope off, which is the default, Amaranth sounds all the time, notes or not; the notes then only change the pitch.
+
+## The window
+
+- **Top right:** the waveform (the buffer), with the loop region, the position bar and the grains drawn on it. Inside it, at the left: Freeze, Store sample in preset, the maximum number of grains, HQ and Seed. At the right: RESET and CROP.
+- **Under the waveform:** the grain strip (Position to Max Octave).
+- **Under the grain strip:** ENVELOPE 1 and ENVELOPE 2.
+- **Left column:** the amplitude envelope, Pitch and Ref Note, Pre-Gain and Post-Gain, Filter 1 and Filter 2.
+
+### Knobs
+
+| Action | Result |
+|---|---|
+| Drag up / down | Change the value |
+| Ctrl + drag, Shift + drag | Finer steps |
+| Scroll wheel | Very fine steps |
+| Double-click | Back to the default value |
+
+Every knob value is also a REAPER parameter, so it can be automated.
+
+### Small toggles
+
+The small square at the top right of some knobs is a toggle that changes how that knob works (for example Variance absolute or relative). Click to switch it.
+
+## The buffer (waveform area)
+
+| Control | What it does |
+|---|---|
+| **Start / End bars** (light vertical lines) | Drag them to set the loop region: the part of the buffer the grains read from. Position runs from Start to End. |
+| **Position bar** (purple) | Drag it to set Position, the same as the Position knob. |
+| **Markers** | Right-click in the waveform to add a marker (up to 20), right-click a marker to remove it. When an envelope modulates Position, the markers appear as numbered lines in that envelope, so you can draw the envelope to hit those spots. |
+| **Freeze** | Stops recording: the buffer holds what is in it, and the grains keep playing it. Off: the buffer keeps filling with the input, so the grains play the last few seconds of the track. |
+| **Store sample in preset** | Saves the buffer with the preset and the project, so a frozen sound comes back when the project is opened. It makes the project file and the load and save time considerably larger. |
+| **15 / 30 / 45 / 60** | The maximum number of grains at once. More grains give denser sounds and use more CPU. |
+| **HQ** | High-quality resampling of the grains. Costs a lot of CPU. |
+| **RESET** | Empties the buffer and gives it its full length again. |
+| **CROP** | Shortens the buffer to the loop region. |
+
+**Loading a file.** Drop a WAV file onto the Amaranth window to load it into the buffer (up to the buffer length). Switch Freeze on first, or the input overwrites it right away. The file is read as it is, without sample-rate conversion: a stereo WAV at the project's sample rate plays as expected.
+
+## The grain strip
+
+| Control | Range | What it does |
+|---|---|---|
+| **Position** | 0 to 1 | Where in the loop region the grains read. Can be modulated. |
+| **Variance** | 0 to 1000 % | Random spread of the read position per grain, as a percentage of the grain size. Toggle: absolute variance, not tied to the grain size. |
+| **Size [ms]** | 40 to 300 ms | Length of each grain. Can be modulated. Toggle: keep the grain size when the pitch changes. |
+| **Overlap** | 0 to 93 % | How much grains overlap. Higher gives denser, more constant sounds. Toggle: **Distance**, the time between grains in ms (1 to 500 ms), not tied to the grain size; this can run out of grains. |
+| **Stochasticity** | 0 to 1 | Randomness of the grain timing. 0 = grains at regular intervals. |
+| **Detune** | 0 to 1 | Random speed difference per grain, heard as detune. |
+| **Pan Spread** | 0 to 1 | Random pan per grain. 0 = all grains in the centre. |
+| **Reverse** | 0 to 1 | The chance that a grain plays backwards. |
+| **Feedback** | 0 to 1 | Feeds the output back into the buffer. With Freeze on, the feedback goes into a separate buffer with its own grains, so the frozen sound stays as it is. |
+| **Grain shape** | 5 shapes | The window of each grain: Flat-Top, Peaky, Spaced, Rise, Decay. The knob shows the shape. |
+| **Min Octave / Max Octave** | -4 to 4 | With the toggle on (octaving), each grain picks a random octave between Min and Max. |
+
+## Pitch and gain (left column)
+
+| Control | What it does |
+|---|---|
+| **Pitch** | Grain speed, 0.125x to 2x (default 1x). Can be modulated. |
+| **Follow MIDI pitch** (toggle on Ref Note) | On: the pitch follows the MIDI notes. When several notes are held, each grain picks one of them, so a chord sounds as a chord. |
+| **Ref Note** | -48 to 48 semitones. The note that plays the buffer at its own pitch is middle C (60) plus Ref Note. |
+| **Pre-Gain** | -32 to 32 dB before the filters. Drives the non-linear filters harder. Can be modulated. |
+| **Post-Gain** | -32 to 32 dB at the output. Can be modulated. |
+
+## Amplitude envelope
+
+The toggle switches the envelope on. Off (default): Amaranth sounds all the time. On: a note-on starts **Attack**, then **Decay** to the **Sustain** level while a note is held, and **Release** after the last note-off. Attack, Decay and Release are in ms; Sustain in %.
+
+The amplitude envelope does not respond to velocity. To make velocity change the loudness, route an envelope with VEL on to Post-Gain (see Modulation).
+
+## Filters
+
+Two filters in series, each with **Cutoff**, **Reso** and a type box: -, LP, BP, HP, LP NL, BP NL, HP NL, 303, Voodoo, Modulatrix, Vowel, Monstro. "-" is off. NL means non-linear: the filter saturates, more so with a higher Pre-Gain. Cutoff and Reso can be modulated.
+
+## Modulation: ENVELOPE 1 and ENVELOPE 2
+
+Nine controls can be moved by an envelope: Position, Size, Pitch, Pre-Gain, Post-Gain, and Cutoff and Reso of both filters. Each has a small box next to it, showing "-" when nothing is linked.
+
+- Right-click the box and choose 1 or 2 to link ENVELOPE 1 or ENVELOPE 2.
+- Left-drag the box to set the range of the modulation. The knob shows the range as a second ring.
+
+### Drawing an envelope
+
+| Action | Result |
+|---|---|
+| Right-click | Add or delete a node |
+| Drag a node | Move it |
+| Drag (when zoomed) | Scroll |
+| Scroll wheel | Zoom |
+| Double-click, or Alt + drag | Change the curve type of a segment |
+| Ctrl + drag | Enter values step-sequencer style |
+| Drag the edges of the shaded area | Set the loop region of the envelope |
+
+The slider under the envelope sets its length in measures, from 1/16 to 1024, at the project tempo.
+
+### The buttons above an envelope
+
+| Button | What it does |
+|---|---|
+| **SOFT** | Softens the envelope. |
+| **TRIG** | Restarts the envelope at every note-on. Off: the envelope runs freely. |
+| **LOOP** | Loops the shaded area also after the note is released. Without LOOP the envelope loops only while a note is held. |
+| **BIDI** | Loops back and forth. |
+| **VEL** | The note's velocity scales the envelope. |
+| **SNAP** | Nodes snap to the grid. |
+| **RESET** | Puts the envelope back to the standard shape. |
+| **RAND** | Draws a random envelope. With a Seed, the same press gives the same envelope (see Seed). |
+
+## Seed (added in this repository)
+
+The Seed box sits under HQ in the waveform area. It shows "Seed free" or "Seed" and a number.
+
+| Action | Result |
+|---|---|
+| Drag up / down, or scroll | Change the seed (Shift: steps of 10) |
+| Ctrl + click | A new random seed |
+| Alt + click | Free (0) |
+
+**Free (0):** Amaranth behaves as the original. Every grain is new random every time you play, so two renders of the same project differ.
+
+**Seed 1 to 9999:** the random choices of the grains are worked out from the note that is playing, not drawn by chance. The covered choices are speed spread (Detune), Reverse, Pan Spread, position variance, Stochasticity, the octave choice, and the choice of which held note a grain follows. A note gives the same grains:
+
+- wherever you place it in the project;
+- wherever playback starts;
+- in a render, the same as you heard.
+
+Three things decide which grains a note gets:
+
+- **The Seed at the note-on.** The Seed is a parameter, so it can have an envelope in REAPER. A step in that envelope gives a passage its own variant, and going back to an earlier value brings that variant back exactly. The Seed is read at the note-on: a change in the middle of a note acts from the next note.
+- **The velocity.** Another velocity gives other grains. A difference of a few steps is not heard in the loudness (the amplitude envelope ignores velocity), so it is a way to vary a repeated note.
+- **The pitch.** Every pitch gets its own grains.
+
+Notes that start on the same sample (a chord) count together, in any order. With a seed, a new grain starts on every note-on.
+
+With a seed the envelope RAND button gives the same sequence of envelopes for the same seed, counted from when the effect was loaded.
+
+**What still changes the sound of a moved note:**
+
+- The input under the note. The grains read the buffer, so the sound is the same only when the buffer is: use Freeze, or move the audio with the note.
+- Overlapping notes. Each grain picks one held note to follow; moved into another overlap, the picks change.
+- Grains still running at the note-on (up to one grain length) come from before it.
+- Before the first note after the play start, the grains follow the position in the project. With the amplitude envelope off, Amaranth sounds there too.
+- A play start in the middle of a note: REAPER does not send that note-on, so the note is not heard as written until the next note-on.
+- Envelopes with TRIG off run on their own clock, not tied to the notes or the project. Keep TRIG on for a repeatable result.
+
+## CPU
+
+Amaranth is a JSFX and can be heavy. Lower the maximum number of grains, switch HQ off, or lower the Overlap (fewer grains at once) to save CPU.

@@ -515,6 +515,8 @@ It also has an option for linear phase FIR crossovers instead of the default IIR
 
 Granular sampler.
 
+**Manual** for Amaranth (including the Seed added in this fork): [Amaranth_Manual/Amaranth_Manual.md](Amaranth_Manual/Amaranth_Manual.md)
+
 ## Multi-channel spectral analyser with sonogram and time window - Tool
 I needed a plugin that I could keep open on one screen to monitor things.
 Hence I modified the stock Reaper spectral analyzer to allow for 
