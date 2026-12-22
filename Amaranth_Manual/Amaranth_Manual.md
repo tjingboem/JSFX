@@ -2,7 +2,7 @@
 
 ## What it is
 
-Amaranth is a granular sampler by Joep Vanlier (Saike), MIT licence. It records the audio that comes into its track and plays it back as many short overlapping grains, controlled by MIDI notes. This manual describes version 0.32 in this repository, which adds two controls to the original: the **Seed**, which makes the random parts of the sound repeatable, and **MPE**, which makes every note play with its own pitch bend, pressure, slide and lift (see the chapters Seed and MPE).
+Amaranth is a granular sampler by Joep Vanlier (Saike), MIT licence. It records the audio that comes into its track and plays it back as many short overlapping grains, controlled by MIDI notes. This manual describes version 0.32 in this repository, which adds two controls to the original: the **Seed**, which makes the random parts of the sound repeatable, and **MPE**, which makes every note play with its own pitch bend, pressure, slide and lift (see the chapters Seed and MPE). It also adds a **Volume** knob at the end of the grain strip, and keeps the sample in the project by default (Store sample in preset).
 
 Hold the mouse over any control to see a short hint next to it.
 
@@ -15,7 +15,7 @@ The signal path:
 1. The track input (plus Feedback, if set) is written into the buffer, unless Freeze is on.
 2. The grains read from the buffer.
 3. Pre-Gain, then Filter 1, then Filter 2.
-4. Post-Gain, then the amplitude envelope (if on).
+4. Post-Gain, then the amplitude envelope (if on), then Volume.
 
 MIDI notes set the pitch (Follow MIDI pitch), start the amplitude envelope and restart the two modulation envelopes. The MIDI is passed on to the next plug-in unchanged.
 
@@ -24,7 +24,7 @@ MIDI notes set the pitch (Follow MIDI pitch), start the amplitude envelope and r
 ## The window
 
 - **Top right:** the waveform (the buffer), with the loop region, the position bar and the grains drawn on it. Inside it, at the left: Freeze, Store sample in preset, the maximum number of grains, HQ, Seed and MPE. At the right: RESET and CROP.
-- **Under the waveform:** the grain strip (Position to Max Octave).
+- **Under the waveform:** the grain strip (Position to Max Octave, then Volume).
 - **Under the grain strip:** ENVELOPE 1 and ENVELOPE 2.
 - **Left column:** the amplitude envelope, Pitch and Ref Note, Pre-Gain and Post-Gain, Filter 1 and Filter 2.
 
@@ -51,7 +51,7 @@ The small square at the top right of some knobs is a toggle that changes how tha
 | **Position bar** (purple) | Drag it to set Position, the same as the Position knob. |
 | **Markers** | Right-click in the waveform to add a marker (up to 20), right-click a marker to remove it. When an envelope modulates Position, the markers appear as numbered lines in that envelope, so you can draw the envelope to hit those spots. |
 | **Freeze** | Stops recording: the buffer holds what is in it, and the grains keep playing it. Off: the buffer keeps filling with the input, so the grains play the last few seconds of the track. |
-| **Store sample in preset** | Saves the buffer with the preset and the project, so a frozen sound comes back when the project is opened. It makes the project file and the load and save time considerably larger. |
+| **Store sample in preset** | Saves the buffer with the preset and the project, so a frozen sound comes back when the project is opened. It makes the project file and the load and save time considerably larger. In this repository it is on for a new instance, so a project copied to another computer still has its sound; an instance saved earlier keeps its own setting. |
 | **15 / 30 / 45 / 60** | The maximum number of grains at once. More grains give denser sounds and use more CPU. |
 | **HQ** | High-quality resampling of the grains. Costs a lot of CPU. |
 | **RESET** | Empties the buffer and gives it its full length again. |
@@ -74,6 +74,7 @@ The small square at the top right of some knobs is a toggle that changes how tha
 | **Feedback** | 0 to 1 | Feeds the output back into the buffer. With Freeze on, the feedback goes into a separate buffer with its own grains, so the frozen sound stays as it is. |
 | **Grain shape** | 5 shapes | The window of each grain: Flat-Top, Peaky, Spaced, Rise, Decay. The knob shows the shape. |
 | **Min Octave / Max Octave** | -4 to 4 | With the toggle on (octaving), each grain picks a random octave between Min and Max. |
+| **Volume** (added in this repository) | off to +12 dB | The output level, after Post-Gain and the amplitude envelope, default 0 dB. All the way down (-60) is off. Double-click: 0 dB. A REAPER parameter of its own (Volume), so it has its own automation; a change glides over 10 ms, so turning it does not click. |
 
 ## Pitch and gain (left column)
 

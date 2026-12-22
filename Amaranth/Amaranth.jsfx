@@ -44,7 +44,7 @@ slider26:amp_release=0.56<0,1,0.000001>-Amp Release
 slider27:amp_sustain=0.6<0,1,0.00001>-Sustain level
 slider28:env1_loop_start=0<0,1,.00001>-Env1 Loop Start (experimental)
 slider29:env1_loop_end=0<0,1,.00001>-Env1 Loop End (experimental)
-slider62:storeSample=0<0,1,0>-Store sample in preset
+slider62:storeSample=1<0,1,0>-Store sample in preset
 slider63:updateBuffer=1<0,1,1>-Update Buffer
 slider61:preGain=0<-32,32,.00001>-preGain
 slider64:postGain=0<-32,32,.00001>-postGain
@@ -53,6 +53,7 @@ slider66:grain_type=0<0,5,{Flat-Top,Peaky,Spaced,Rise,Decay}>-window type
 slider67:stochasticity=0<0,1,0.000001>-stochasticity
 slider68:rseed=0<0,9999,1>-Seed (0 = free)
 slider69:mpe_range=0<0,96,1>-MPE bend range (0 = off)
+slider70:volume=0<-60,12,0.1>-Volume [dB] (-60 = off)
 
 import Amaranth_seed.jsfx-inc
 import Amaranth_mpe.jsfx-inc
@@ -540,6 +541,9 @@ function drawBuffer(x, y, w, h, fill)
   temporaryBuf = 6*bufSize;
   mpe_base = 8*bufSize;  // [MPE-PATCH] voices and events (free memory)
   mpe_init();
+  // [VOLUME-PATCH] the Volume parameter: gain now (vol_g) glides to the target (vol_t) in about 10 ms
+  vol_t = volume <= -60 ? 0 : 10^(volume/20); vol_g = vol_t; vol_last = volume;
+  vol_k = 1 - exp(-1/(0.01*srate));
   
   fbBuffer.initBuffer(10*bufSize, 10*bufSize + bufSize-4);
   
@@ -996,8 +1000,10 @@ function drawBuffer(x, y, w, h, fill)
   fbL = outL = spLeft;
   fbR = outR = spRight;
 
-  spl0 = ( outL + grainsFeedback.L ) * cPostGain * amp;
-  spl1 = ( outR + grainsFeedback.R ) * cPostGain * amp;
+  volume != vol_last ? ( vol_t = volume <= -60 ? 0 : 10^(volume/20); vol_last = volume; );  // [VOLUME-PATCH]
+  vol_g += (vol_t - vol_g) * vol_k;
+  spl0 = ( outL + grainsFeedback.L ) * cPostGain * amp * vol_g;
+  spl1 = ( outR + grainsFeedback.R ) * cPostGain * amp * vol_g;
 
 @gfx 1146 565
   scaling = gfx_ext_retina == 2 ? 1 : min(gfx_w / 1146, gfx_h / 565) - 1;
@@ -1387,6 +1393,17 @@ function drawBuffer(x, y, w, h, fill)
   sprintf( 5, "%d", floor(octaveMaxKnob.value*8-4) );
   octaveMaxKnob.label = 5;
   octaveMaxKnob.drawKnob(xPos, yPos, knobSize, "Max Octave", "Maximum octave to randomize over.");
+
+  xpos += xdiff;
+
+  /* [VOLUME-PATCH] the Volume knob: -60 dB (off) to +12 dB, double-click = 0 dB */
+  volumeKnob.active = 1;
+  volumeKnob.value  = (volume+60)/72;
+  volumeKnob.noSegments = 1;
+  volumeKnob.knob_processMouse(mouse_x, mouse_y, mouse_cap, 60/72) ? slider_automate( volume = floor((72*volumeKnob.value-60)*10+0.5)/10 );
+  volume <= -60 ? strcpy(5, "off") : sprintf(5, "%.1f", volume);
+  volumeKnob.label = 5;
+  volumeKnob.drawKnob(xPos, yPos, knobSize, "Volume", "Output volume in dB, after Post-Gain and the envelope.\n\nDouble-click - 0 dB\nCtrl/Shift + drag - finer\nAll the way down - off");
 
   /* Draw envelopes */
   envX = audioX;

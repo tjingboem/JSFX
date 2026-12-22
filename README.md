@@ -525,8 +525,10 @@ Granular sampler.
 | **MPE mode** | A box under the Seed box: "MPE off" or the pitch bend range (1 to 96 semitones, 48 by default). With MPE on, every MIDI channel is one voice with its own pitch bend (the grains glide), velocity and pressure (loudness), CC74 (brightness, through Filter 1 per note) and Lift (release, 8 times shorter to 8 times longer). The amplitude envelope works per note. Channel 1, the manager channel, bends, presses and brightens all notes at once. Made to work with MPE takes written by MPEcreator or played on an MPE controller. |
 | **Filter 1 per note (M)** | The small box next to Filter 1's Cutoff has a fourth choice, M: with MPE on, Filter 1 runs once for every note and each note's CC74 opens its own filter. |
 | **Filter 1 memories** | Each choice of that box (-, 1, 2, M) remembers its own Type, Cutoff, Reso and range, as separate REAPER parameters (F1/-, F1/1, F1/2, F1/M), so each can have its own automation. |
+| **Volume** | A knob next to Max Octave: the output level after Post-Gain and the envelope, off to +12 dB (default 0 dB), a REAPER parameter of its own. |
+| **Store sample in preset** | On by default, so the sample stays in the project when it is moved to another computer. Instances saved earlier keep their own setting. |
 
-With MPE off and the Seed free, Amaranth works as the original.
+With MPE off, the Seed free, Volume at 0 dB and Store sample off, Amaranth works as the original.
 
 **Manual** for Amaranth, with chapters on the Seed and MPE: [Amaranth_Manual/Amaranth_Manual.md](Amaranth_Manual/Amaranth_Manual.md) (also as [Amaranth.odt](Amaranth_Manual/Amaranth.odt)).
 
