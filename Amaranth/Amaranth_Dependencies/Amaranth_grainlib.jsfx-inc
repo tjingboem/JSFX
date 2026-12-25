@@ -93,7 +93,7 @@ function grainRead_LQ()
            y0, y1, y2, b1, lOut, rOut, outL, outR,
            loc, hloc, ptrMin, ptrMax, 
            advance, hadvance, lmul, rmul, voice)
-  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g, mpe_bl, mpe_br, _G_BUCKET)  // [MPE-PATCH]
+  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g, mpe_bl, mpe_br, _G_BUCKET, _G_SL, _G_SR, _G_PL, _G_PR, _G_WL, _G_WR, loud_a, loud_b)  // [MPE-PATCH] [LOUD-PATCH]
   (
     ( idx < N3 ) ? (
       floc = floor(loc);
@@ -149,6 +149,11 @@ function grainRead_LQ()
       );
       _G_GL += outL;
       _G_GR += outR;
+      // [LOUD-PATCH] for Steady: the summed grains, the power of each grain and window^2
+      loud_a = lOut * mpe_g[voice]; loud_b = rOut * mpe_g[voice];
+      _G_SL += loud_a; _G_SR += loud_b;
+      _G_PL += loud_a * loud_a; _G_PR += loud_b * loud_b;
+      _G_WL += outL * outL; _G_WR += outR * outR;
     ) : ( idx += 1; );
   );
 
@@ -161,7 +166,7 @@ function grainRead_HQ()
            y0, y1, y2, b1, lOut, rOut, outL, outR,
            loc, hloc, ptrMin, ptrMax, 
            advance, hadvance, lmul, rmul, voice)
-  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g, mpe_bl, mpe_br, _G_BUCKET)  // [MPE-PATCH]
+  global(_G_L, _G_R, _G_GL, _G_GR, ACTIVE_GRAINS, mpe_bf, mpe_g, mpe_bl, mpe_br, _G_BUCKET, _G_SL, _G_SR, _G_PL, _G_PR, _G_WL, _G_WR, loud_a, loud_b)  // [MPE-PATCH] [LOUD-PATCH]
   (
     ( idx < N3 ) ? (
       ptr = 2*loc - floor(2*loc) + floor(loc)*2;
@@ -233,6 +238,11 @@ function grainRead_HQ()
       );
       _G_GL += outL;
       _G_GR += outR;
+      // [LOUD-PATCH] for Steady: the summed grains, the power of each grain and window^2
+      loud_a = lOut * mpe_g[voice]; loud_b = rOut * mpe_g[voice];
+      _G_SL += loud_a; _G_SR += loud_b;
+      _G_PL += loud_a * loud_a; _G_PR += loud_b * loud_b;
+      _G_WL += outL * outL; _G_WR += outR * outR;
       
     ) : ( idx += 1; );
   );
@@ -374,8 +384,8 @@ global()
 
 function granulator_update(grainLength, useAbsoluteVar, jitter, useAbsoluteDist, overlapOrDist, spd, spdSpread, panSpread, reverseProbability, playing, readBufCur, readBufMin, readBufMax, writeBufCur, relPosition, pitchTimeInvariance, updateBuffer)
   local(grainVar, N, ptr, pan, dist, safetyFactor, lostBuffer, total, reverse, lowLatencyCompensation, cpan, cpan_l, cpan_r, stoich_interval)
-  global(GRAINDISTMIN, GRAINDISTMAX, OVERLAPMAX, VARIANCEMIN, VARIANCEMAX, srate, oversamplingMode, _G_L, _G_R, _G_GL, _G_GR, max_grain, ACTIVE_GRAINS, igrain, grain_type, stochasticity)
-  instance(nextGrain, L, R, normalize, fixedGrainSize, rk)  // [SEED-PATCH] rk
+  global(GRAINDISTMIN, GRAINDISTMAX, OVERLAPMAX, VARIANCEMIN, VARIANCEMAX, srate, oversamplingMode, _G_L, _G_R, _G_GL, _G_GR, max_grain, ACTIVE_GRAINS, igrain, grain_type, stochasticity, loud_mode, loud_k, _G_SL, _G_SR, _G_PL, _G_PR, _G_WL, _G_WR)  // [LOUD-PATCH]
+  instance(nextGrain, L, R, normalize, fixedGrainSize, rk, ls_sl, ls_sr, ls_pl, ls_pr, ls_wl, ls_wr, gainL, gainR)  // [SEED-PATCH] rk [LOUD-PATCH]
   (
     fixedGrainSize = 1;
     nextGrain -= 1;
@@ -455,6 +465,7 @@ function granulator_update(grainLength, useAbsoluteVar, jitter, useAbsoluteDist,
     
     // Messy global sum passing
     _G_L = _G_R = _G_GL = _G_GR = ACTIVE_GRAINS = 0;
+    _G_SL = _G_SR = _G_PL = _G_PR = _G_WL = _G_WR = 0;  // [LOUD-PATCH]
     
     
     (max_grain == 0) ? (
@@ -487,7 +498,18 @@ function granulator_update(grainLength, useAbsoluteVar, jitter, useAbsoluteDist,
     R = _G_R;
     
     normalize ? (
-      L /= max(1,_G_GL);
-      R /= max(1,_G_GR);
+      loud_mode ? (
+        // [LOUD-PATCH] Steady: the gain that keeps the level of one grain, measured over about 30 ms
+        ls_sl += (_G_SL * _G_SL - ls_sl) * loud_k;  ls_sr += (_G_SR * _G_SR - ls_sr) * loud_k;
+        ls_pl += (_G_PL - ls_pl) * loud_k;          ls_pr += (_G_PR - ls_pr) * loud_k;
+        ls_wl += (_G_WL - ls_wl) * loud_k;          ls_wr += (_G_WR - ls_wr) * loud_k;
+        gainL = ls_sl > 0.00000000000001 ? min(1, sqrt(ls_pl / max(1, ls_wl) / ls_sl)) : 1;
+        gainR = ls_sr > 0.00000000000001 ? min(1, sqrt(ls_pr / max(1, ls_wr) / ls_sr)) : 1;
+        L *= gainL;
+        R *= gainR;
+      ) : (
+        L /= max(1,_G_GL);
+        R /= max(1,_G_GR);
+      );
     );
   );

@@ -1,4 +1,4 @@
-desc:Amaranth (Saike) [BETA]
+desc:Amaranth (Saike, tjingboem) [BETA]
 tags: amaranth granular synth graintable grains
 version: 0.32
 author: Joep Vanlier
@@ -54,6 +54,7 @@ slider67:stochasticity=0<0,1,0.000001>-stochasticity
 slider68:rseed=0<0,9999,1>-Seed (0 = free)
 slider69:mpe_range=0<0,96,1>-MPE bend range (0 = off)
 slider70:volume=0<-60,12,0.1>-Volume [dB] (-60 = off)
+slider71:loud_mode=0<0,1,1{Original,Steady}>-Loudness
 
 import Amaranth_seed.jsfx-inc
 import Amaranth_mpe.jsfx-inc
@@ -544,6 +545,7 @@ function drawBuffer(x, y, w, h, fill)
   // [VOLUME-PATCH] the Volume parameter: gain now (vol_g) glides to the target (vol_t) in about 10 ms
   vol_t = volume <= -60 ? 0 : 10^(volume/20); vol_g = vol_t; vol_last = volume;
   vol_k = 1 - exp(-1/(0.01*srate));
+  loud_k = 1 - exp(-1/(0.03*srate));  // [LOUD-PATCH] about 30 ms for the Steady measurement
   
   fbBuffer.initBuffer(10*bufSize, 10*bufSize + bufSize-4);
   
@@ -874,8 +876,8 @@ function drawBuffer(x, y, w, h, fill)
     _G_BUCKET = 0;
     mpe_cc_update();
     // Pre-Gain goes before the filters, as for the one Filter 1 (it drives the non-linear types)
-    mpe_n1 = cPreGain / max(1, _G_GL);
-    mpe_n2 = cPreGain / max(1, _G_GR);
+    mpe_n1 = loud_mode ? cPreGain * grains.gainL : cPreGain / max(1, _G_GL);  // [LOUD-PATCH] Steady: the measured gain
+    mpe_n2 = loud_mode ? cPreGain * grains.gainR : cPreGain / max(1, _G_GR);
     mpe_sl = (mpe_bl[16] + mpe_bl[17]) * mpe_n1;
     mpe_sr = (mpe_br[16] + mpe_br[17]) * mpe_n2;
     mpe_a1[0] ? (
@@ -1403,6 +1405,11 @@ function drawBuffer(x, y, w, h, fill)
   volumeKnob.knob_processMouse(mouse_x, mouse_y, mouse_cap, 60/72) ? slider_automate( volume = floor((72*volumeKnob.value-60)*10+0.5)/10 );
   volume <= -60 ? strcpy(5, "off") : sprintf(5, "%.1f", volume);
   volumeKnob.label = 5;
+  /* [LOUD-PATCH] the Steady toggle at the top right of the Volume knob */
+  steadyToggle.drawToggle(xPos + 1.1*knobSize, yPos - 1.1*knobSize, buttonSize, buttonSize, loud_mode, widget_r, widget_g, widget_b, widget_a, toggle_r, toggle_g, toggle_b, toggle_a, "Steady loudness.\n\nOff (Original) - the grains are divided by how many overlap.\nDetuned or scattered grains then sound quieter\nwith more Overlap or Max grains.\nOn (Steady) - measures how much the grains reinforce\nor cancel each other and keeps the level of one grain.");
+  steadyToggle.label = "Steady";
+  loud_new = steadyToggle.processMouseToggle(mouse_x, mouse_y, mouse_cap);
+  loud_new != loud_mode ? ( loud_mode = loud_new; slider_automate(loud_mode); );
   volumeKnob.drawKnob(xPos, yPos, knobSize, "Volume", "Output volume in dB, after Post-Gain and the envelope.\n\nDouble-click - 0 dB\nCtrl/Shift + drag - finer\nAll the way down - off");
 
   /* Draw envelopes */
@@ -1966,6 +1973,12 @@ function drawBuffer(x, y, w, h, fill)
     );
   );
   
+  // [CREDIT-PATCH] a revised Amaranth: the credit stays Saike's
+  gfx_setfont(TOGGLE_FONT);
+  gfx_set(.55, .55, .55, 1);
+  gfx_measurestr("tjingboem productions", credit_w, credit_h);
+  gfx_x = gfx_w - credit_w - 10; gfx_y = 6;
+  gfx_printf("tjingboem productions");
   hinter.drawHint_draw();
 
 
