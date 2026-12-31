@@ -23,6 +23,8 @@ MIDI notes set the pitch (Follow MIDI pitch), start the amplitude envelope and r
 
 ## The window
 
+![Amaranth while a sound plays into it: the buffer at the top right, the grain strip under it, ENVELOPE 1 and ENVELOPE 2 at the bottom, the amplitude envelope, pitch, gains and filters in the left column.](images/window.png)
+
 - **Top right:** the waveform (the buffer), with the loop region, the position bar and the grains drawn on it. Inside it, at the left: Freeze, Store sample in preset, the maximum number of grains, HQ, Seed and MPE. At the right: RESET and CROP.
 - **Under the waveform:** the grain strip (Position to Max Octave, then Volume).
 - **Under the grain strip:** ENVELOPE 1 and ENVELOPE 2.
